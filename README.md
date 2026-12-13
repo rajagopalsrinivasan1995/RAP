@@ -6,20 +6,20 @@ Responsive civil engineering toolkit with a plain HTML/CSS/JavaScript frontend, 
 
 ## Included in this MVP
 
-- Rebar takeoff/BBS with a per-entry Indian metric or US imperial standard choice, concrete quantity, brick count, plaster material, paint quantity, BOQ/cost estimate and local PDF drawing measurement.
+- Rebar takeoff/BBS with a per-entry Indian metric or US imperial standard choice, concrete quantity, brick count, plaster material, paint quantity and BOQ/cost estimate.
 - BOQ worksheet with editable work sections, wastage-adjusted quantities, separate material/labour rates, overhead and optional tax, live totals, browser-local save/reload and Excel/PDF export. Rates are blank until entered; no market prices are implied.
 - Gemini-powered PDF Drawing Analyzer with a server-enforced daily allowance per signed-in account.
 - Responsive dashboard with quick tools, workflow shortcuts, the latest session calculation, persistent light/dark mode, free/premium screens and accessible estimate assumptions.
 - Signed-out visitors see only the account gate; the toolkit is shown after authentication.
 - Rebar projects, CSV/JSON backups and print reports are stored locally in the browser, separately for each BBS standard. The takeoff controls are shared across both modes.
-- Local PDF rendering with per-page calibration and line/polygon measurements. AI analysis uploads PDFs to the configured API and Gemini service.
+- Draftroom PDF review with multi-sheet navigation, per-page calibration, length and area measurements, editable markups and reviewed PDF export. Draftroom saves PDFs and markups in the current browser or app. AI analysis uploads PDFs to the configured API and Gemini service.
 - Supabase schema migrations with owner-based RLS, plans/entitlements, project and BBS data, and AI usage quotas.
 - FastAPI authenticates Supabase sessions, validates requests, enforces AI quotas before provider calls, and keeps Gemini credentials server-side.
 - Static build checks, calculator formula/boundary tests and API tests.
 
 ## Run Buildwise in your browser
 
-With Node.js 18 or later, run `npm.cmd start` in Windows PowerShell (`npm start` in other shells) and open `http://localhost:5500`. The command serves the packaged frontend. Restart it after editing frontend files to refresh the package.
+With Node.js 20 or later, run `npm.cmd ci --omit=optional` to install the PDF libraries, then run `npm.cmd start` in Windows PowerShell (`npm start` in other shells) and open `http://localhost:5500`. The command serves the packaged frontend. Restart it after editing frontend files to refresh the package.
 
 In Chrome or Edge, choose **Install Buildwise** from the address bar or browser menu when available. The installed app opens in its own window. Keep the local server running when using the local installation. Sign-in and CDN libraries use the internet, and the AI tools also need the configured API.
 
@@ -30,13 +30,14 @@ The `mobile/` project bundles the Buildwise frontend with Capacitor under the ap
 Build the Android test APK on Windows with Node.js 22 or later, JDK 21, and the Android SDK for API 36. Set `JAVA_HOME` and `ANDROID_HOME` before running these commands from the project root.
 
 ```powershell
+npm.cmd ci --omit=optional
 npm.cmd --prefix mobile ci
 npm.cmd --prefix mobile run sync -- android
 Set-Location mobile/android
 .\gradlew.bat :app:assembleDebug
 ```
 
-The APK is at `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Use `npm.cmd --prefix mobile run android` from the project root to open Android Studio. For iPhone, use `npm --prefix mobile ci` and `npm --prefix mobile run ios` on a Mac with Xcode 26 or later, then select your signing team in Xcode and run on a simulator or iPhone.
+The APK is at `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Use `npm.cmd --prefix mobile run android` from the project root to open Android Studio. For iPhone, run `npm ci --omit=optional`, `npm --prefix mobile ci` and `npm --prefix mobile run ios` on a Mac with Xcode 26 or later, then select your signing team in Xcode and run on a simulator or iPhone.
 
 - Existing users sign in inside the app. For new accounts and password resets, users complete the email link in their browser and return to the app to sign in. Before syncing, set `BUILDWISE_MOBILE_AUTH_URL` if using a different hosted Buildwise URL. Allow that URL's `?flow=register` and `?flow=password-reset` redirects in Supabase.
 - The deployed Supabase Edge Functions use the `ALLOWED_ORIGINS` secret. Include `https://localhost` for Android and `capacitor://localhost` for iOS alongside the existing website origins. Deploy `delete-account` for account deletion if that function is missing.
@@ -44,9 +45,10 @@ The APK is at `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Use `n
 
 ## Run the API and validate locally
 
-Requires Node.js 18+ and Python 3.12+.
+Requires Node.js 20+ and Python 3.12+.
 
 ```powershell
+npm ci --omit=optional
 npm test
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -97,19 +99,21 @@ The configured Supabase and API domains must be allowed by the Content Security 
 
 The included `.github/workflows/pages.yml` tests and packages the static website before deployment on pushes to `main`. Enable **Settings → Pages → Build and deployment → GitHub Actions**. Set Supabase Auth redirect URLs, `FRONTEND_ORIGINS`, CSP, and `apiBaseUrl` for the final frontend/API origins before testing account and AI flows.
 
+For a Vercel frontend deployment, use `npm ci --omit=optional` as the install command, `node scripts/package-pages.js` as the build command, and `_site` as the output directory.
+
 ## Data, access and payment boundaries
 
 - The Drawing Analyzer API verifies each Supabase access token against Supabase Auth and uses a service-role-only Postgres RPC to track daily usage per user. It fails closed if auth or quota configuration is unavailable.
 - All released tools are available to signed-in accounts. Calculators run in the browser without a daily quota. Supabase RLS lets signed-in users access their own projects, saved calculations and BBS schedules. Entitlements and payment events are writable only by trusted service functions.
 - Gemini keys and Supabase service-role credentials are server-only. Configure provider-side API quotas/budgets as a second cost-control boundary.
 - The displayed new subscription prices are proposals only. Payment and premium-tier entitlements are not active in this release.
-- The PDF viewer processes local files only. Optional cloud file storage is schema-only and is not wired into the UI.
+- Draftroom stores PDFs and markups on the current browser profile or app installation. Optional cloud file storage is schema-only and is not wired into the UI.
 - Account deletion is explicit and cascades user-owned database rows. If private storage is enabled later, implement object cleanup and retention review before deployment. Configure backups, privacy/terms disclosures, accessibility/domain review, quota abuse controls and production monitoring before a public launch.
 
 ## MVP limits to verify before real project use
 
 - Formulas use transparent approximate assumptions. Brick estimates do not deduct openings. US rebar takeoff retains its existing imperial/ACI hook table; Indian mode uses nominal metric bar sizes and kg/m weights, with hook/bend lengths entered manually. Neither mode certifies shape-specific bend/lap rules or code compliance; confirm rules with the project engineer.
-- Drawing calibration is per rendered page and session. Rasterization, scan distortion, plan rotation and click precision affect take-offs; confirm against the source drawing.
-- Export libraries and PDF rendering use third-party CDNs. Production deployment should pin/review dependency versions and consider self-hosting assets under the chosen CSP.
+- Draftroom saves calibration per page. Rasterization, scan distortion, plan rotation and click precision affect take-offs. Confirm against the source drawing.
+- Draftroom bundles its PDF rendering and export libraries. Calculator report libraries load from third-party CDNs.
 - Gemini extraction can omit or misread drawing text. AI responses are not structural design, safety approval, or code-compliance advice; verify all outputs with a qualified engineer. Uploaded analyzer PDFs are sent to the configured API and Google's Gemini service, unlike local-only PDF measurement.
 - The application has not been through an independent structural engineering, accessibility, privacy, payment, or security review. Configure provider budgets and obtain domain review before a public launch.

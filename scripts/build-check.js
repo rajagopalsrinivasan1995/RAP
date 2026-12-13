@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { draftroomDependencies } = require("./package-pages");
 const root = path.resolve(__dirname, "..");
 const siteRoot = path.resolve(root, process.argv[2] || ".");
 for (const file of ["app.js", "domain.js", "config.js", "scripts/build-check.js", "scripts/package-pages.js", "scripts/package-mobile.js", "scripts/serve.js", "mobile/bridge.js"]) {
@@ -30,5 +31,20 @@ for (const [, asset] of takeoffHtml.matchAll(/\b(?:href|src)="(Rebar_[^"?#]+)/g)
   if (!fs.existsSync(path.join(takeoffDir, asset))) {
     throw new Error(`Missing rebar takeoff asset: ${asset}`);
   }
+}
+const draftroom = path.join(siteRoot, "draftroom");
+const draftroomHtml = fs.readFileSync(path.join(draftroom, "index.html"), "utf8");
+for (const asset of ["styles.css", "bootstrap.js"]) {
+  if (!draftroomHtml.includes(`./${asset}`) || !fs.existsSync(path.join(draftroom, asset))) {
+    throw new Error(`Missing Draftroom entry asset: ${asset}`);
+  }
+}
+for (const file of ["bootstrap.js", "app.js", "icons.js", "markup.js", "pdf-workspace.js", "sample.js", "storage.js"]) {
+  const result = spawnSync(process.execPath, ["--check", path.join(draftroom, file)], { stdio: "inherit" });
+  if (result.status !== 0) process.exit(result.status || 1);
+}
+const vendor = siteRoot === root ? path.join(root, "node_modules") : path.join(draftroom, "vendor");
+for (const asset of draftroomDependencies) {
+  if (!fs.existsSync(path.join(vendor, asset))) throw new Error(`Missing Draftroom PDF asset: ${asset}`);
 }
 console.log("Static frontend syntax and asset checks passed.");

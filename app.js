@@ -22,11 +22,12 @@
     { id: "boq", title: "BOQ Generator", icon: "▥", desc: "Build a sectioned BOQ with wastage, material and labour rates, and live estimate totals." },
     { id: "cost", title: "Cost Estimator", icon: "₹", desc: "Estimate construction cost from quantities and your quoted rates." },
     { id: "bbs", title: "Bar bending schedule", icon: "⌗", desc: "Prepare editable bar marks, cutting lengths and theoretical weights." },
-    { id: "drawing", title: "PDF drawing measure", icon: "▧", desc: "View a local PDF and measure calibrated lengths or areas." }
+    { id: "draftroom", title: "Draftroom", icon: "▧", desc: "Review, mark up, and measure PDF drawings locally." }
   ];
-  const toolViews = new Set(["analyzer", "bbs", "drawing"]);
+  const toolViews = new Set(["analyzer", "bbs", "draftroom"]);
   const launchParams = new URLSearchParams(window.location.search);
-  const launchTool = launchParams.get("tool");
+  const requestedTool = launchParams.get("tool");
+  const launchTool = requestedTool === "drawing" ? "draftroom" : requestedTool;
   const siteTitle = document.title;
   let supabase = null, user = null, premium = false, registrationDraft = null, recoveryDraft = null;
   let accountProfile = null;
@@ -36,7 +37,6 @@
   let linkedResultDate = launchParams.get("result");
   let requestedResult = false;
   const calculationChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("buildwise-calculations") : null;
-  const measurement = { pdf: null, page: 1, zoom: 1, pageScales: {}, knownScale: null, mode: "", points: [], result: "" };
   const fmt = (n, digits = 2) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: digits });
   const money = n => "₹" + fmt(n, 2);
   function localUsageCount() {
@@ -82,6 +82,7 @@
     $("#skipLink").href = required ? "#loginMain" : "#main";
     const closeButton = $(".modal-head [data-action='close-modal']");
     if (closeButton) closeButton.hidden = required && Boolean(user);
+    if (activeView === "draftroom") renderDraftroom(required);
     if (!required && linkedResultDate && !requestedResult) {
       requestedResult = true;
       calculationChannel?.postMessage({ userId: user.id, requestedDate: linkedResultDate });
@@ -234,7 +235,7 @@
     if (tool) activeTool = tool;
     if (view === "bbs") { bbsStandard = null; bbsDraft = null; }
     document.querySelectorAll(".nav-link").forEach(n => n.classList.toggle("active", n.dataset.view === view || (view === "tool" && n.dataset.view === "calculators")));
-    const title = view === "tool" ? tools.find(t => t.id === activeTool)?.title : ({ home: "Dashboard", calculators: "Calculators", analyzer: "AI Drawing Analyzer", bbs: "Bar bending schedule", drawing: "Drawing viewer", history: "Project history", upgrade: "Plans" }[view] || "Dashboard");
+    const title = view === "tool" ? tools.find(t => t.id === activeTool)?.title : ({ home: "Dashboard", calculators: "Calculators", analyzer: "AI Drawing Analyzer", bbs: "Bar bending schedule", draftroom: "Draftroom", history: "Project history", upgrade: "Plans" }[view] || "Dashboard");
     $("#breadcrumbCurrent").textContent = title;
     document.title = view === "home" ? siteTitle : `${title} | Buildwise`;
     sidebar.classList.remove("open");
@@ -307,7 +308,7 @@
   function renderHome() {
     const count = localUsageCount();
     const featuredTools = [
-      [tools.find(tool => tool.id === "drawing"), "tone-red"],
+      [tools.find(tool => tool.id === "draftroom"), "tone-red"],
       [tools.find(tool => tool.id === "concrete"), "tone-blue"],
       [tools.find(tool => tool.id === "steel"), "tone-slate"],
       [tools.find(tool => tool.id === "brick"), "tone-orange"],
@@ -317,7 +318,7 @@
       <section class="dashboard-panel quick-tools-panel"><div class="dashboard-panel-head"><div><h2>Quick Tools</h2><p>Start a common quantity take-off or calculation</p></div><button class="text-button" data-action="open-calculators">View all tools <span>→</span></button></div><div class="quick-tools-grid">${featuredTools.map(([tool, tone]) => quickToolCard(tool, tone)).join("")}</div></section>
       <div class="dashboard-main-grid">
         <section class="dashboard-panel"><div class="dashboard-panel-head"><div><h2>Latest Calculation</h2><p>Most recent result in this session</p></div><span class="dashboard-live-tag"><i></i> Live</span></div><div class="dashboard-list">${renderRecentCalculation()}</div></section>
-        <section class="dashboard-panel"><div class="dashboard-panel-head"><div><h2>Drawings &amp; AI</h2><p>Extract details and measure PDF drawings</p></div><span class="dashboard-panel-icon">✦</span></div><div class="dashboard-shortcut-list"><a class="dashboard-shortcut" data-view="analyzer" ${toolLinkAttributes("analyzer", "AI Drawing Analyzer")}><span class="dashboard-shortcut-icon shortcut-red">▧</span><span><strong>AI Drawing Analyzer</strong><small>Extract visible drawing details for review</small></span><b>↗</b></a><a class="dashboard-shortcut" ${toolLinkAttributes("drawing", "PDF Drawing Measure")}><span class="dashboard-shortcut-icon shortcut-blue">⌕</span><span><strong>PDF Drawing Measure</strong><small>Calibrate and measure a local PDF</small></span><b>↗</b></a></div></section>
+        <section class="dashboard-panel"><div class="dashboard-panel-head"><div><h2>Drawings &amp; AI</h2><p>Review drawings and extract details</p></div><span class="dashboard-panel-icon">✦</span></div><div class="dashboard-shortcut-list"><a class="dashboard-shortcut" data-view="analyzer" ${toolLinkAttributes("analyzer", "AI Drawing Analyzer")}><span class="dashboard-shortcut-icon shortcut-red">▧</span><span><strong>AI Drawing Analyzer</strong><small>Extract visible drawing details for review</small></span><b>↗</b></a><a class="dashboard-shortcut" data-view="draftroom" ${toolLinkAttributes("draftroom", "Draftroom")}><span class="dashboard-shortcut-icon shortcut-blue">⌕</span><span><strong>Draftroom</strong><small>Mark up and measure PDF drawings</small></span><b>↗</b></a></div></section>
       </div>
       <div class="dashboard-bottom-grid"><section class="dashboard-panel workflow-panel"><div class="dashboard-panel-head"><div><h2>Project Workflows</h2><p>Continue with a take-off, schedule or estimate</p></div><button class="text-button" data-action="open-calculators">View all <span>→</span></button></div><div class="workflow-grid"><a class="workflow-card workflow-blue" data-view="bbs" ${toolLinkAttributes("bbs", "Bar Bending Schedule")}><span>⌗</span><strong>Bar Bending Schedule</strong><small>Prepare a rebar take-off</small></a><a class="workflow-card workflow-green" ${toolLinkAttributes("boq", "Bill of Quantities")}><span>▤</span><strong>Bill of Quantities</strong><small>Build a priced BOQ</small></a><a class="workflow-card workflow-orange" ${toolLinkAttributes("cost", "Cost Estimator")}><span>₹</span><strong>Cost Estimator</strong><small>Estimate from quoted rates</small></a></div></section>
         <section class="dashboard-panel workspace-panel"><div class="dashboard-panel-head"><div><h2>Workspace Snapshot</h2><p>Your current Buildwise workspace</p></div></div><div class="workspace-stats"><div><span>PLAN</span><strong>${premium ? "PRO" : "FREE"}</strong><small>All tools available</small></div><div><span>CALCULATIONS TODAY</span><strong>${count}</strong><small>Recorded in this browser</small></div><div><span>PROJECT HISTORY</span><strong>${user ? "SYNCED" : "LOCAL"}</strong><small>${user ? "Account workspace" : "Sign in to sync history"}</small></div></div></section></div>
@@ -586,7 +587,7 @@
       return `${pageHeading("TOOLS / BBS", "Bar bending schedule", "Choose the measurement standard for this takeoff. You will be asked each time you open BBS.")}<section class="panel bbs-standard-picker"><h2>Select a standard</h2><p class="muted">The takeoff worksheet and its editing, project, export and report controls are available in either mode.</p><div class="bbs-standard-options"><button class="button button-primary" data-action="select-bbs-standard" data-standard="india">Indian standard <span>Metric · mm / kg</span></button><button class="button button-outline" data-action="select-bbs-standard" data-standard="us">US standard <span>Imperial · ft / lb · ACI hooks</span></button></div><p class="notice">Indian mode uses nominal metric bar diameters and theoretical weight d²/162 kg/m. Hook and bend lengths must be entered manually; no Indian code edition or hook-rule table is applied. Engineer verification is required.</p></section>`;
     }
     const standardName = bbsStandard === "india" ? "Indian metric" : "US imperial";
-    return `<div class="bbs-workspace-heading"><button type="button" class="button button-outline button-small" data-action="choose-bbs-standard"><span aria-hidden="true">←</span> Back to standards</button><h1>${standardName} takeoff</h1></div><iframe class="bbs-takeoff-frame" title="${standardName} rebar takeoff worksheet" src="rebar-takeoff/Rebar_Estimation_Takeoff.html?embedded=1&amp;standard=${bbsStandard}&amp;theme=${document.documentElement.dataset.theme || "light"}&amp;v=4"></iframe>`;
+    return `<div class="bbs-workspace-heading"><button type="button" class="button button-outline button-small" data-action="choose-bbs-standard"><span aria-hidden="true">←</span> Back to standards</button><h1>${standardName} takeoff</h1></div><iframe class="embedded-tool-frame bbs-takeoff-frame" title="${standardName} rebar takeoff worksheet" src="rebar-takeoff/Rebar_Estimation_Takeoff.html?embedded=1&amp;standard=${bbsStandard}&amp;theme=${document.documentElement.dataset.theme || "light"}&amp;v=4"></iframe>`;
   }
   function renderLegacyBbs() {
     const rows = bbsDraft?.bbs_items?.length
@@ -609,8 +610,11 @@
     $("#bbsTotal").textContent = `${fmt(sum, 2)} kg`;
     return sum;
   }
-  function renderDrawing() {
-    return `${pageHeading("TOOLS / DRAWING TAKE-OFF", "PDF drawing viewer", "Open a PDF locally, calibrate against a known dimension, then measure lengths or areas.")}<div class="drawing-layout"><section class="panel"><div class="panel-title"><span class="tool-icon">▧</span><div><h2>Drawing controls</h2><p>Your PDF is processed locally in this browser.</p></div></div><div class="field"><label for="pdfFile">Choose a PDF drawing</label><input id="pdfFile" type="file" accept="application/pdf,.pdf"><div class="help">Drawing pages are not uploaded or saved by this tool.</div></div><div class="toolbar"><button class="button button-outline button-small" data-action="prev-page">← Previous</button><span class="tier-pill" id="pageInfo">Page —</span><button class="button button-outline button-small" data-action="next-page">Next →</button></div><div class="toolbar"><button class="button button-outline button-small" data-action="zoom-out" aria-label="Zoom out">− Zoom</button><button class="button button-outline button-small" data-action="zoom-in" aria-label="Zoom in">＋ Zoom</button></div><div class="field"><label for="knownDistance">Known calibration length</label><input id="knownDistance" type="number" min="0.0001" step="any" placeholder="e.g. 5"><select id="measureUnit" aria-label="Measurement unit"><option value="m">metres (m)</option><option value="mm">millimetres (mm)</option><option value="ft">feet (ft)</option></select><div class="help">Choose “Calibrate” and click two ends of the known dimension on the drawing.</div></div><div class="toolbar"><button class="button button-primary button-small" data-action="calibrate">Calibrate</button><button class="button button-outline button-small" data-action="measure-line">Measure length</button><button class="button button-outline button-small" data-action="measure-area">Measure area</button></div><div id="measureStatus" class="notice">Uncalibrated — measurements are not available. Drawing scale, scan distortion and raster resolution affect accuracy.</div><div class="toolbar"><button class="button button-outline button-small" data-action="clear-measure">Clear drawing measurement</button></div><hr><h3 style="font:700 12px Manrope">Keyboard-accessible numeric entry</h3><p class="help">Enter a value directly; this is not measured from drawing pixels.</p><div class="field-grid"><div class="field"><label for="manualLength">Length (selected unit)</label><input id="manualLength" type="number" min="0" step="any"></div><div class="field"><label for="manualArea">Area (selected unit²)</label><input id="manualArea" type="number" min="0" step="any"></div></div><div class="toolbar"><button class="button button-outline button-small" data-action="manual-line">Record numeric length</button><button class="button button-outline button-small" data-action="manual-area">Record numeric area</button></div></section><section class="panel"><div class="drawing-stage" id="drawingStage"><div class="drawing-placeholder"><span class="tool-icon">▧</span><strong>Drawing preview</strong>Select a PDF file to render its first page here.</div></div><div class="notice">Measurements are approximate take-offs for planning, not surveyed dimensions. Calibrate each page independently and verify against original project documents.</div></section></div>`;
+  function renderDraftroom(authRequired) {
+    if (authRequired) root.replaceChildren();
+    else if (!root.querySelector(".draftroom-frame")) {
+      root.innerHTML = '<iframe class="embedded-tool-frame draftroom-frame" title="Draftroom PDF review workspace" src="./draftroom/index.html"></iframe>';
+    }
   }
   function renderAnalyzer() {
     return `${pageHeading("AI TOOLS / DRAWING", "AI Drawing Analyzer", "Sign in and upload a PDF to extract visible drawing information for a quantity take-off.")}<div class="panel"><form id="analyzerForm"><div class="field"><label for="drawingAnalysisFile">PDF drawing</label><input id="drawingAnalysisFile" name="file" type="file" accept="application/pdf,.pdf" required><div class="help">PDFs up to 15 MB. The file is sent to the configured Buildwise API and Gemini for analysis. Drawing analysis has a daily account allowance. Do not upload sensitive drawings unless authorized.</div></div><div class="form-actions"><button class="button button-primary" type="submit">Analyze drawing <span>→</span></button></div></form><div id="analyzerOutput" class="ai-output" role="status" aria-live="polite">Upload a PDF to see legible dimensions and possible quantity inputs.</div><div class="notice"><strong>Engineer verification required.</strong> Check every value against the original drawing. The AI does not determine structural safety, approve designs or certify code compliance.</div></div>`;
@@ -629,13 +633,14 @@
   }
   function render() {
     if (!root) return;
-    shell.classList.toggle("bbs-workspace-open", activeView === "bbs" && Boolean(bbsStandard) && !bbsDraft);
+    const showBbsWorkspace = activeView === "bbs" && Boolean(bbsStandard) && !bbsDraft;
+    shell.classList.toggle("embedded-workspace-open", showBbsWorkspace || activeView === "draftroom");
     if (activeView === "home") root.innerHTML = renderHome();
     else if (activeView === "calculators") root.innerHTML = renderCatalog();
     else if (activeView === "tool") root.innerHTML = renderCalculator(activeTool);
     else if (activeView === "analyzer") root.innerHTML = renderAnalyzer();
     else if (activeView === "bbs") root.innerHTML = renderBbs();
-    else if (activeView === "drawing") { root.innerHTML = renderDrawing(); $("#measureStatus").setAttribute("role","status"); $("#measureStatus").setAttribute("aria-live","polite"); }
+    else if (activeView === "draftroom") renderDraftroom(document.body.classList.contains("auth-required"));
     else if (activeView === "history") { root.innerHTML = renderHistory(); loadHistory(); }
     else if (activeView === "upgrade") root.innerHTML = renderUpgrade();
     if (activeView === "tool" && activeTool === "boq") updateBoqTotals();
@@ -1253,34 +1258,6 @@
       toast(`Could not print the estimate: ${error.message}`);
     }
   }
-  async function renderPdfPage() {
-    if (!measurement.pdf) return;
-    const page = await measurement.pdf.getPage(measurement.page), viewport = page.getViewport({ scale: 1.25 * measurement.zoom });
-    const canvas = document.createElement("canvas"), context = canvas.getContext("2d");
-    canvas.width = viewport.width; canvas.height = viewport.height;
-    const stage = $("#drawingStage"); if (!stage) return;
-    stage.replaceChildren(canvas);
-    await page.render({ canvasContext: context, viewport }).promise;
-    $("#pageInfo").textContent = `Page ${measurement.page} / ${measurement.pdf.numPages}`;
-    measurement.knownScale = measurement.pageScales[measurement.page] || null;
-    measurement.points = [];
-    const status = $("#measureStatus");
-    status.textContent = measurement.knownScale ? `Calibrated: ${fmt(measurement.knownScale.pxPerUnit, 3)} px/${measurement.knownScale.unit} on this page. ${measurement.result}` : "Uncalibrated — measurements are not available. Drawing scale, scan distortion and raster resolution affect accuracy.";
-  }
-  function drawMarker(point, color = "#ee6b42") {
-    const canvas = $("#drawingStage canvas"); if (!canvas || !point) return;
-    const ctx = canvas.getContext("2d"); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(point.x, point.y, 5, 0, Math.PI * 2); ctx.fill();
-  }
-  async function choosePdf(file) {
-    if (!file || file.type !== "application/pdf") return toast("Choose a valid PDF file.");
-    if (file.size > 40 * 1024 * 1024) return toast("PDF exceeds the 40 MB local viewer limit.");
-    if (!window.pdfjsLib) return toast("PDF viewer library could not load. Check your internet connection.");
-    try {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-      measurement.pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise; measurement.page = 1; measurement.zoom = 1; measurement.pageScales = {}; measurement.knownScale = null; measurement.result = "";
-      await renderPdfPage();
-    } catch (e) { toast(`Unable to open PDF: ${e.message}`); }
-  }
   function aiApiUrl(path) {
     const base = String(cfg.apiBaseUrl || "").trim().replace(/\/+$/, "");
     if (mobile && !base) throw new Error("The AI API has not been configured for this mobile build.");
@@ -1327,32 +1304,6 @@
       toast(output.textContent);
     } finally {
       button.disabled = false;
-    }
-  }
-  function stageClick(event) {
-    if (!measurement.mode) return;
-    const canvas = $("canvas", event.currentTarget);
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
-    const point = { x: (event.clientX - rect.left) * canvas.width / canvas.clientWidth, y: (event.clientY - rect.top) * canvas.height / canvas.clientHeight };
-    measurement.points.push(point); drawMarker(point);
-    if (measurement.mode === "calibrate" && measurement.points.length === 2) {
-      const known = Number($("#knownDistance")?.value), unit = $("#measureUnit")?.value;
-      if (!(known > 0)) { measurement.mode = ""; return toast("Enter a positive known calibration distance first."); }
-      const [a,b] = measurement.points, px = Math.hypot(a.x-b.x,a.y-b.y);
-      if (!px) return toast("Calibration points must be different.");
-      measurement.knownScale = { pxPerUnit: px / known, unit }; measurement.pageScales[measurement.page] = measurement.knownScale; measurement.mode = ""; measurement.points = []; measurement.result = "Calibration set. Verify against known dimensions.";
-      $("#measureStatus").textContent = `Calibrated: ${fmt(measurement.knownScale.pxPerUnit,3)} px/${unit} on this page. Verify drawing scale and scan accuracy.`;
-    } else if (measurement.mode === "line" && measurement.points.length === 2) {
-      const [a,b] = measurement.points, val = Math.hypot(a.x-b.x,b.y-a.y) / measurement.knownScale.pxPerUnit;
-      measurement.result = `Last length: ${fmt(val,3)} ${measurement.knownScale.unit}.`; measurement.mode = ""; $("#measureStatus").textContent = `Calibrated (${measurement.knownScale.unit}). ${measurement.result} Verify against original dimensions.`;
-    } else if (measurement.mode === "area" && event.detail >= 2 && measurement.points.length >= 3) {
-      let px2 = 0; const pts = measurement.points;
-      pts.forEach((p,i) => { const n = pts[(i+1)%pts.length]; px2 += p.x*n.y - n.x*p.y; });
-      const area = Math.abs(px2/2) / Math.pow(measurement.knownScale.pxPerUnit,2);
-      measurement.result = `Last polygon area: ${fmt(area,3)} ${measurement.knownScale.unit}².`;
-      measurement.mode = ""; $("#measureStatus").textContent = `Calibrated (${measurement.knownScale.unit}). ${measurement.result} Polygon uses clicked vertices; verify accuracy.`;
     }
   }
   document.addEventListener("click", event => {
@@ -1477,32 +1428,6 @@
     else if (action === "remove-bbs-row") event.target.closest("tr")?.remove();
     else if (action === "calculate-bbs") { try { calculateBbs(); toast("BBS totals updated. Check shape and bend allowances with your engineer."); } catch(e) { toast(e.message); } }
     else if (action === "save-bbs") saveBbs();
-    else if (action === "prev-page" || action === "next-page") { if (!measurement.pdf) return toast("Open a PDF drawing first."); measurement.page = Math.max(1,Math.min(measurement.pdf.numPages,measurement.page+(action==="next-page"?1:-1))); measurement.result=""; await renderPdfPage(); }
-    else if (action === "manual-line" || action === "manual-area") {
-      const input=$("#manual"+(action==="manual-line"?"Length":"Area")), value=Number(input?.value), unit=$("#measureUnit")?.value || "m";
-      if (!Number.isFinite(value) || value <= 0) return toast("Enter a positive finite numeric value.");
-      measurement.result=action==="manual-line"?`Manual numeric length: ${fmt(value,3)} ${unit}.`:`Manual numeric area: ${fmt(value,3)} ${unit}².`;
-      if($("#measureStatus")) $("#measureStatus").textContent=measurement.result+" Value was entered directly, not derived from drawing pixels.";
-      toast("Numeric measurement recorded.");
-    }
-    else if (action === "zoom-in" || action === "zoom-out") {
-      if (!measurement.pdf) return toast("Open a PDF drawing first.");
-      const oldZoom=measurement.zoom, next=Math.max(.5,Math.min(2,oldZoom + (action === "zoom-in" ? 0.25 : -0.25)));
-      if(next===oldZoom) return toast("Zoom limit reached.");
-      measurement.zoom=next;
-      if(measurement.pageScales[measurement.page]) {
-        const calibrated={...measurement.pageScales[measurement.page],pxPerUnit:measurement.pageScales[measurement.page].pxPerUnit*next/oldZoom};
-        measurement.pageScales[measurement.page]=calibrated; measurement.knownScale=calibrated;
-      }
-      await renderPdfPage();
-    }
-    else if (action === "calibrate" || action === "measure-line" || action === "measure-area") {
-      if (!measurement.pdf) return toast("Open a PDF drawing first.");
-      if (action !== "calibrate" && !measurement.knownScale) return toast("Calibrate this page against a known length first.");
-      measurement.mode = action === "calibrate" ? "calibrate" : action === "measure-line" ? "line" : "area";
-      measurement.points=[]; toast(action==="calibrate"?"Click the two ends of your known dimension.":action==="measure-line"?"Click the two endpoints.":"Click polygon corners; double-click the final corner to finish.");
-    }
-    else if (action === "clear-measure") { measurement.points=[]; measurement.mode=""; measurement.result=""; if(measurement.pdf) await renderPdfPage(); }
     else if (action === "signout") { await logActivity("sign_out"); await supabase.auth.signOut(); toast("Signed out."); }
     else if (action === "delete-account") {
       if (!confirm("Permanently delete this account and its Buildwise data?")) return;
@@ -1584,9 +1509,6 @@
       setTimeout(()=>{ const output=$("#resultRoot"); if(output) output.innerHTML='<div class="result-empty">Enter your dimensions and calculate to see an estimate here.</div>'; },0);
     }
   });
-  document.addEventListener("change", event => {
-    if (event.target.id === "pdfFile") choosePdf(event.target.files?.[0]);
-  });
   document.addEventListener("input", event => {
     if (event.target.id === "registerDob") {
       const age = $("#registerAge");
@@ -1600,7 +1522,6 @@
       document.querySelectorAll("#historyRoot tr[data-search]").forEach(row => row.hidden=!row.dataset.search.toLowerCase().includes(term));
     }
   });
-  document.addEventListener("click", event => { if (event.target.closest("#drawingStage")) stageClick(event); });
   sidebarToggle.addEventListener("click", () => {
     if (window.matchMedia("(max-width: 760px)").matches) {
       sidebar.classList.toggle("open");

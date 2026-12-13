@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "description": "Civil engineering calculators and AI drawing analysis",
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "4.10.38"
+  },
   "scripts": {
     "start": "node scripts/package-pages.js && node scripts/serve.js",
     "build": "node scripts/build-check.js",

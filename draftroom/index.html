@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f4">
+  <title>Draftroom — PDF Review Workspace</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./vendor/pdf-lib/dist/pdf-lib.min.js"></script>
+  <script defer src="./bootstrap.js"></script>
+</head>
+<body>
+  <main id="startup-screen" class="startup-screen" hidden>
+    <section class="startup-card" aria-labelledby="startup-title">
+      <div class="brand">draftroom<span class="brand-period">.</span></div>
+      <h1 id="startup-title">Open the Draftroom workspace</h1>
+      <p>Reload Buildwise and reopen Draftroom.</p>
+    </section>
+  </main>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand"><span class="brand-mark" data-icon="brand"></span><span>draftroom<span class="brand-period">.</span></span></div>
+      <div class="header-divider"></div>
+      <div class="breadcrumb"><span>Workspace</span><span data-icon="chevronRight"></span><strong id="project-name">Riverside Studio</strong></div>
+      <div class="header-actions">
+        <button id="open-file" class="button outline"><span data-icon="folder"></span><span>Open PDF</span></button>
+        <button id="export-file" class="button solid" disabled><span data-icon="download"></span><span>Export PDF</span></button>
+        <input id="file-input" type="file" accept="application/pdf,.pdf" hidden>
+      </div>
+    </header>
+
+    <div class="document-bar">
+      <div id="document-tab" class="document-title" hidden>
+        <span class="file-icon" data-icon="file"></span>
+        <span id="document-name"></span>
+        <button id="close-document" type="button" class="icon-button" title="Close drawing" aria-label="Close drawing" data-icon="close" disabled></button>
+      </div>
+      <div class="document-actions">
+        <span class="save-state" id="save-state" role="status"><span class="save-dot"></span><span id="save-label">Loading workspace</span></span>
+        <button id="document-menu" class="icon-button" popovertarget="document-options" type="button" title="Document options" aria-label="Document options" data-icon="ellipsis"></button>
+        <div id="document-options" class="popover" popover="auto"><button id="open-sample" type="button"><span data-icon="file"></span>Open sample plan set</button></div>
+      </div>
+    </div>
+
+    <main class="editor no-document">
+      <aside id="sheets-panel" class="sheets-panel" aria-label="Sheets">
+        <div class="panel-heading"><div><h2>Sheets</h2><span id="sheet-count" class="count">3</span></div><button id="collapse-sheets" class="icon-button" title="Hide sheets" aria-label="Hide sheets" data-icon="panelLeft"></button></div>
+        <div id="sheet-list" class="sheet-list"></div>
+        <div class="sheet-footer"><span data-icon="layers"></span><span id="sheet-summary">3 sheets in this set</span></div>
+      </aside>
+
+      <div class="editor-toolbar">
+        <div class="viewer-toolbar">
+          <div class="tool-group view-controls">
+            <button id="show-sheets" class="icon-button panel-toggle" aria-label="Show sheets" title="Show sheets" data-icon="panelLeft"></button>
+            <button id="fit-page" class="icon-button" aria-label="Fit page" title="Fit page" data-icon="fit"></button>
+            <span class="separator"></span>
+            <button id="zoom-out" class="icon-button" aria-label="Zoom out" title="Zoom out" data-icon="minus"></button>
+            <button id="zoom-value" class="zoom-value" title="Reset zoom to fit">100%</button>
+            <button id="zoom-in" class="icon-button" aria-label="Zoom in" title="Zoom in" data-icon="plus"></button>
+          </div>
+          <div class="viewer-sheet-title" id="viewer-sheet-title">A-101 <span></span> Ground Floor Plan</div>
+          <div class="tool-group history-controls">
+            <button id="undo" class="icon-button" aria-label="Undo" title="Undo (Ctrl+Z)" data-icon="undo" disabled></button>
+            <button id="redo" class="icon-button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" data-icon="redo" disabled></button>
+            <button id="show-markups" class="icon-button panel-toggle" aria-label="Show markups" title="Show markups" data-icon="panelRight"></button>
+          </div>
+        </div>
+        <div id="markup-tools" class="markup-toolbar" role="toolbar" aria-label="Markup tools"></div>
+      </div>
+
+      <section class="viewer" aria-label="PDF viewer">
+        <div class="drawing-workspace">
+          <div id="stage" class="stage" tabindex="0" aria-label="Drawing canvas">
+            <div id="sheet-mount" class="sheet-mount">
+              <div id="paper" class="paper" aria-label="PDF drawing" hidden>
+                <canvas id="pdf-canvas"></canvas>
+                <canvas id="pdf-detail" hidden></canvas>
+                <canvas id="markup-canvas"></canvas>
+              </div>
+            </div>
+          </div>
+          <div id="empty-drawing" class="empty-drawing" hidden>
+            <span class="empty-drawing-icon" data-icon="file"></span>
+            <h1>No drawing open</h1>
+            <p>Use Open PDF or drop a PDF here.</p>
+          </div>
+          <div id="tool-hint" class="tool-hint" role="status" hidden></div>
+          <div id="drop-message" class="drop-message" hidden><span data-icon="file"></span>Drop a PDF to open it</div>
+        </div>
+
+        <footer class="viewer-footer">
+          <button id="scale-button" class="scale-button" title="Calibrate drawing scale"><span data-icon="ruler"></span><span id="scale-label">Scale 1:100</span><span class="scale-chevron" data-icon="chevronDown"></span></button>
+          <div class="pagination"><button id="previous-page" class="icon-button" aria-label="Previous page" data-icon="chevronLeft"></button><span id="page-position">1 / 3</span><button id="next-page" class="icon-button" aria-label="Next page" data-icon="chevronRight"></button></div>
+          <span class="page-dimensions" id="page-dimensions"></span>
+        </footer>
+      </section>
+
+      <aside id="markups-panel" class="markups-panel" aria-label="Markups">
+        <div class="panel-heading markups-heading"><div><h2>Markups</h2><span id="markup-count" class="count">0</span></div><button id="collapse-markups" class="icon-button" title="Hide markups" aria-label="Hide markups" data-icon="panelRight"></button></div>
+        <div class="markup-tabs" aria-label="Markup scope"><button id="current-scope" type="button" class="active" aria-pressed="true">This sheet</button><button id="all-scope" type="button" aria-pressed="false">All sheets</button></div>
+        <div class="markup-controls">
+          <label class="markup-search"><span data-icon="search"></span><input id="markup-search" type="search" placeholder="Search markups" aria-label="Search markups"></label>
+          <button id="filter-toggle" class="icon-button filter-toggle" type="button" popovertarget="filter-options" aria-label="Filter by status" title="Filter by status" data-icon="filter"></button>
+          <div id="filter-options" class="popover" popover="auto" aria-label="Filter by status"></div>
+        </div>
+        <div id="markup-list" class="markup-list" aria-live="polite"></div>
+        <div class="markup-footer"><button id="add-note" type="button" class="button outline"><span data-icon="plus"></span>Add note</button></div>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="markup-dialog" class="dialog">
+    <form id="markup-form">
+      <header><h2 id="markup-dialog-title">Edit markup</h2><button type="button" class="icon-button" data-close="markup-dialog" aria-label="Close" data-icon="close"></button></header>
+      <label>Title<input id="edit-title" required maxlength="90"></label>
+      <label>Notes<textarea id="edit-detail" rows="3" maxlength="1000" placeholder="Add context for the reviewer"></textarea></label>
+      <div class="form-row"><label><span id="edit-status-label">Status</span><select id="edit-status" aria-labelledby="edit-status-label"><option value="open">Open</option><option value="in-review">In review</option><option value="resolved">Resolved</option></select></label><label>Color<input id="edit-color" type="color" value="#e56835"></label></div>
+      <footer><button id="delete-markup" type="button" class="button danger"><span data-icon="trash"></span>Delete</button><button type="button" class="button outline" data-close="markup-dialog">Cancel</button><button type="submit" class="button solid">Save markup</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="scale-dialog" class="dialog">
+    <form id="scale-form">
+      <header><h2>Calibrate scale</h2><button type="button" class="icon-button" data-close="scale-dialog" aria-label="Close" data-icon="close"></button></header>
+      <p>Draw a line between two points at a known distance, then enter that distance.</p>
+      <div class="form-row" id="scale-fields" hidden>
+        <label>Known distance<input id="scale-length" type="number" step="any" min="0.000001" inputmode="decimal"></label>
+        <label><span id="scale-unit-label">Unit</span><select id="scale-unit" aria-labelledby="scale-unit-label"><option value="m">Meters</option><option value="mm">Millimeters</option><option value="ft">Feet</option><option value="in">Inches</option></select></label>
+      </div>
+      <footer><button type="button" class="button outline" data-close="scale-dialog">Cancel</button><button id="scale-submit" type="submit" class="button solid">Draw reference line</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="password-dialog" class="dialog">
+    <form id="password-form">
+      <header><h2>Unlock PDF</h2><button type="button" class="icon-button" data-close="password-dialog" aria-label="Close" data-icon="close"></button></header>
+      <p id="password-hint">Enter the password for this PDF.</p>
+      <label>Password<input id="pdf-password" type="password" required></label>
+      <footer><button type="button" class="button outline" data-close="password-dialog">Cancel</button><button type="submit" class="button solid">Unlock</button></footer>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden><span id="toast-icon" data-icon="checkCircle"></span><span id="toast-text"></span></div>
+  <noscript>Enable JavaScript to open the Draftroom workspace.</noscript>
+</body>
+</html>

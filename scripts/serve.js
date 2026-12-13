@@ -5,12 +5,16 @@ const path = require("node:path");
 const siteRoot = path.resolve(__dirname, "..", "_site");
 const port = 5500;
 const contentTypes = {
+  ".bcmap": "application/octet-stream",
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".jpg": "image/jpeg",
   ".js": "text/javascript; charset=utf-8",
   ".md": "text/plain; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".pfb": "application/octet-stream",
   ".png": "image/png",
+  ".ttf": "font/ttf",
   ".webmanifest": "application/manifest+json"
 };
 
