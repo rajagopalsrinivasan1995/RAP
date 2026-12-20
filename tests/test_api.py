@@ -53,6 +53,27 @@ class BuildwiseApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 429)
         generate.assert_not_awaited()
 
+    @patch.dict("os.environ", {
+        "GEMINI_API_KEY": "test-key",
+        "SUPABASE_URL": "https://supabase.example.test",
+        "SUPABASE_SERVICE_ROLE_KEY": "test-service-key",
+    })
+    async def test_disabled_drawing_analyzer_rejects_request_before_calling_gemini(self) -> None:
+        transport = httpx.MockTransport(lambda request: httpx.Response(403, json={"code": "42501"}))
+        supabase = httpx.AsyncClient(transport=transport)
+        with (
+            patch.object(main.httpx, "AsyncClient", return_value=supabase),
+            patch.object(main, "generate_content", new=AsyncMock()) as generate,
+        ):
+            response = await self.client.post(
+                "/api/drawings/analyze",
+                files={"file": ("plan.pdf", b"%PDF-1.7\nexample", "application/pdf")},
+            )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json(), {"detail": "AI Drawing Analyzer is disabled for this account."})
+        generate.assert_not_awaited()
+
     @patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"})
     async def test_drawing_analyzer_returns_text_and_disclaimer(self) -> None:
         with patch.object(main, "consume_ai_quota", new=AsyncMock(return_value={"allowed": True})):

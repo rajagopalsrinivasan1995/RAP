@@ -3,6 +3,7 @@
 
   const app = window.RebarApp = window.RebarApp || {};
   const userAccount = window.RebarUserAccount;
+  if (!userAccount) return;
   const hookValuesDialog = document.getElementById("hook-values-dialog");
   app.initializeStandardUi();
 

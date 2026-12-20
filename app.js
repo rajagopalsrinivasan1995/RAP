@@ -21,9 +21,11 @@
     { id: "paint", title: "Painting quantity", icon: "◒", desc: "Calculate paint needed by surface area, coverage and coats." },
     { id: "boq", title: "BOQ Generator", icon: "▥", desc: "Build a sectioned BOQ with wastage, material and labour rates, and live estimate totals." },
     { id: "cost", title: "Cost Estimator", icon: "₹", desc: "Estimate construction cost from quantities and your quoted rates." },
+    { id: "analyzer", title: "AI Drawing Analyzer", icon: "▧", desc: "Extract visible drawing details for review." },
     { id: "bbs", title: "Bar bending schedule", icon: "⌗", desc: "Prepare editable bar marks, cutting lengths and theoretical weights." },
-    { id: "draftroom", title: "Draftroom", icon: "▧", desc: "Review, mark up, and measure PDF drawings locally." }
+    { id: "draftroom", title: "Draftroom (PDF Drawing)", icon: "▧", desc: "Review, mark up, and measure PDF drawings locally." }
   ];
+  const defaultCalculatorIds = tools.filter(({ id }) => !["analyzer", "bbs", "draftroom"].includes(id)).map(({ id }) => id);
   const toolViews = new Set(["analyzer", "bbs", "draftroom"]);
   const launchParams = new URLSearchParams(window.location.search);
   const requestedTool = launchParams.get("tool");
@@ -31,6 +33,11 @@
   const siteTitle = document.title;
   let supabase = null, user = null, premium = false, registrationDraft = null, recoveryDraft = null;
   let accountProfile = null;
+  let adminUserId = null;
+  let adminViewRequest = 0;
+  let calculatorAccess = null;
+  let calculatorAccessRequest = 0;
+  let recordedToolId = null;
   let authFlowResumePromise = null, recoveryStage = "";
   let activeView = "home", activeTool = "steel", lastResult = null, lastAiReport = null, bbsDraft = null, bbsStandard = null, boqState = null;
   let recentCalculation = null;
@@ -39,15 +46,6 @@
   const calculationChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("buildwise-calculations") : null;
   const fmt = (n, digits = 2) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: digits });
   const money = n => "₹" + fmt(n, 2);
-  function localUsageCount() {
-    const today = new Date().toISOString().slice(0,10);
-    try {
-      if (localStorage.getItem("bw_calc_date") !== today) return 0;
-      return Number(localStorage.getItem("bw_calc_count")) || 0;
-    } catch {
-      return 0;
-    }
-  }
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const toast = msg => {
     clearTimeout(toast.timer);
@@ -78,16 +76,20 @@
     const pendingRegistration = ["email_pending", "password"].includes(metadata.buildwise_registration_status);
     const pendingPasswordReset = ["phone", "password"].includes(metadata.buildwise_password_reset_status);
     const required = !user || Boolean(registrationDraft) || Boolean(recoveryDraft) || pendingRegistration || pendingPasswordReset;
+    const changed = document.body.classList.contains("auth-required") !== required;
     document.body.classList.toggle("auth-required", required);
     $("#skipLink").href = required ? "#loginMain" : "#main";
     const closeButton = $(".modal-head [data-action='close-modal']");
     if (closeButton) closeButton.hidden = required && Boolean(user);
-    if (activeView === "draftroom") renderDraftroom(required);
-    if (!required && linkedResultDate && !requestedResult) {
+    if (changed && visibleCalculatorId()) render();
+    requestLinkedCalculation();
+    return required;
+  }
+  function requestLinkedCalculation() {
+    if (!document.body.classList.contains("auth-required") && hasCalculatorAccess(visibleCalculatorId()) && linkedResultDate && !requestedResult) {
       requestedResult = true;
       calculationChannel?.postMessage({ userId: user.id, requestedDate: linkedResultDate });
     }
-    return required;
   }
   function initializeBackend() {
     updateAccount();
@@ -121,7 +123,12 @@
       const nextUser = session?.user || null;
       const accountChanged = user?.id !== nextUser?.id;
       if (accountChanged) {
+        if (user && $("#modal").open) $("#modal").close();
+        adminViewRequest++;
         premium = false;
+        adminUserId = null;
+        calculatorAccess = null;
+        recordedToolId = null;
         lastResult = null;
         recentCalculation = null;
       }
@@ -159,25 +166,95 @@
       }
     });
   }
+  function queryAdminMembership(userId) {
+    return supabase.from("admin_users").select("user_id").eq("user_id", userId).maybeSingle();
+  }
   async function refreshAccount() {
     if (!user || !supabase) { premium = false; return; }
+    void refreshCalculatorAccess();
     const userId = user.id;
-    const [{ data }, profile] = await Promise.all([
+    const [{ data }, profile, admin] = await Promise.all([
       supabase.from("entitlements").select("id,status,expires_at,plan_key").eq("user_id", userId).eq("status", "active").neq("plan_key","free").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-      supabase.from("profiles").select("username").eq("user_id", userId).maybeSingle()
+      supabase.from("profiles").select("username").eq("user_id", userId).maybeSingle(),
+      queryAdminMembership(userId)
     ]);
     if (user?.id !== userId) return;
     if (!profile.error) accountProfile = { userId, username: profile.data?.username };
-    const entitled = !!(data && (!data.expires_at || new Date(data.expires_at) > new Date()));
-    const planChanged = premium !== entitled;
-    premium = entitled;
+    adminUserId = !admin.error && admin.data ? userId : null;
+    premium = !!(data && (!data.expires_at || new Date(data.expires_at) > new Date()));
     updateAccount();
-    if (planChanged && activeView === "home") render();
+  }
+  function visibleCalculatorId() {
+    return activeView === "tool" ? activeTool : toolViews.has(activeView) ? activeView : null;
+  }
+  function hasCalculatorAccess(id) {
+    return Boolean(user && calculatorAccess?.userId === user.id && calculatorAccess.enabled?.has(id));
+  }
+  function availableCalculators() {
+    return tools.filter(({ id }) => hasCalculatorAccess(id));
+  }
+  function toolUsageKey(userId) {
+    return `bw_tool_opens:${userId}`;
+  }
+  function readToolOpens(key) {
+    try {
+      const stored = JSON.parse(localStorage.getItem(key)) ?? {};
+      return Object.fromEntries(tools.map(({ id }) => [id, stored[id]])
+        .filter(([, count]) => Number.isSafeInteger(count) && count > 0));
+    } catch {
+      return {};
+    }
+  }
+  function recordToolOpen(toolId) {
+    if (recordedToolId === toolId) return;
+    recordedToolId = toolId;
+    const accountId = user.id;
+    const key = toolUsageKey(accountId);
+    const record = () => {
+      try {
+        const opens = readToolOpens(key);
+        opens[toolId] = (opens[toolId] ?? 0) + 1;
+        localStorage.setItem(key, JSON.stringify(opens));
+      } catch {
+        return;
+      }
+      if (user?.id === accountId) updateQuickTools();
+    };
+    const locks = window.navigator?.locks;
+    if (locks) void locks.request(key, record).catch(record);
+    else record();
+  }
+  function queryCalculatorAccess(userId) {
+    return supabase.from("calculator_access").select("enabled_tools").eq("user_id", userId).maybeSingle();
+  }
+  async function refreshCalculatorAccess() {
+    if (!user || !supabase) return;
+    const userId = user.id;
+    const request = ++calculatorAccessRequest;
+    const { data, error } = await queryCalculatorAccess(userId);
+    if (request !== calculatorAccessRequest || user?.id !== userId) return;
+    const previous = calculatorAccess?.userId === userId ? calculatorAccess : null;
+    if (error && previous) return;
+    const enabled = error ? null : new Set(data?.enabled_tools ?? defaultCalculatorIds);
+    if (enabled && previous?.enabled?.size === enabled.size && [...enabled].every(id => previous.enabled.has(id))) return;
+
+    const currentTool = visibleCalculatorId();
+    const wasEnabled = hasCalculatorAccess(currentTool);
+    calculatorAccess = { userId, enabled };
+    updateCalculatorNavigation();
+    if (currentTool ? !wasEnabled || !hasCalculatorAccess(currentTool) : ["home", "calculators", "history"].includes(activeView)) render();
+    requestLinkedCalculation();
+  }
+  function updateCalculatorNavigation() {
+    document.querySelectorAll('a.nav-link[href^="?tool="]').forEach(link => {
+      link.hidden = !hasCalculatorAccess(link.dataset.view);
+    });
   }
   function updateAccount() {
     const profileUsername = accountProfile?.userId === user?.id ? accountProfile?.username : null;
     $("#accountLabel").textContent = user ? (profileUsername || user.user_metadata?.username || "Signed in") : (cfg.supabaseUrl ? "Sign in to sync" : "Connect Supabase");
     $("#tierStatus").innerHTML = `<span class="status-dot" style="${premium ? "background:#dca93b" : ""}"></span> ${premium ? "Premium plan" : "Free plan"}`;
+    $("#adminDashboardButton").hidden = !adminUserId || adminUserId !== user?.id;
   }
   function updateSidebarToggle() {
     const mobile = window.matchMedia("(max-width: 760px)").matches;
@@ -230,6 +307,7 @@
   }
   function setView(view, tool) {
     if (activeView === "bbs" && !confirmBbsLeave()) return;
+    recordedToolId = null;
     activeView = view;
     shell.classList.toggle("tool-view", view === "tool" || toolViews.has(view));
     if (tool) activeTool = tool;
@@ -245,34 +323,21 @@
   function pageHeading(kicker, title, description, actions = "") {
     return `<div class="page-heading"><div><div class="eyebrow">${kicker}</div><h1>${title}</h1><p>${description}</p></div><div class="heading-actions">${actions}</div></div>`;
   }
-  function toolLinkAttributes(id, title, resultDate) {
+  function toolLinkAttributes(id, title) {
     const params = new URLSearchParams({ tool: id });
-    if (resultDate) params.set("result", resultDate);
     const link = `href="?${esc(params.toString())}"`;
     return mobile ? link : `${link} target="_blank" rel="noopener" aria-label="Open ${esc(title)} in a new tab"`;
   }
-  function toolCards(list = tools) {
+  function toolCards(list) {
     return `<div class="tool-grid">${list.map(t => `<a class="tool-card" ${toolLinkAttributes(t.id, t.title)}><div class="tool-top"><span class="tool-icon" aria-hidden="true">${t.icon}</span><span class="tool-arrow" aria-hidden="true">↗</span></div><h3>${esc(t.title)}</h3><p>${esc(t.desc)}</p></a>`).join("")}</div>`;
   }
   function quickToolCard(tool, tone) {
     return `<a class="quick-tool-card ${tone}" ${toolLinkAttributes(tool.id, tool.title)}><div class="quick-tool-top"><span class="quick-tool-icon" aria-hidden="true">${tool.icon}</span><span class="quick-tool-arrow" aria-hidden="true">↗</span></div><h3>${esc(tool.title)}</h3><p>${esc(tool.desc)}</p><span class="quick-tool-open">Open tool</span></a>`;
   }
-  function renderRecentCalculation() {
-    const result = recentCalculation?.result || lastResult;
-    const tool = tools.find(candidate => candidate.id === result?.toolId);
-    if (!tool) return '<div class="dashboard-empty"><span class="dashboard-empty-icon">◷</span><strong>No calculations yet</strong><p>Your latest estimate will appear here after you calculate in a tool.</p></div>';
-    return `<a class="dashboard-recent-row" ${toolLinkAttributes(tool.id, tool.title, result.date)}><span class="dashboard-mini-icon">${tool.icon}</span><span class="dashboard-recent-copy"><strong>${esc(tool.title)}</strong><small>${esc(result.label)} · ${new Date(result.date).toLocaleString("en-IN")}</small></span><strong class="dashboard-recent-value">${esc(result.value)}</strong><span class="dashboard-open-link">Open</span></a>`;
-  }
   function publishCalculation(result, worksheet) {
     if (!user) return;
     recentCalculation = { result, worksheet };
     calculationChannel?.postMessage({ userId: user.id, calculation: recentCalculation });
-    try {
-      localStorage.setItem("bw_calc_count", String(localUsageCount() + 1));
-      localStorage.setItem("bw_calc_date", new Date().toISOString().slice(0, 10));
-    } catch {
-      // The dashboard count is optional when browser storage is unavailable.
-    }
   }
   calculationChannel?.addEventListener("message", ({ data }) => {
     if (!user || data?.userId !== user.id) return;
@@ -284,12 +349,10 @@
       return;
     }
     const calculation = data.calculation;
-    if (!calculation?.result) return;
+    if (!calculation?.result || !hasCalculatorAccess(calculation.result.toolId)) return;
     const { result } = calculation;
     if (!recentCalculation || result.date >= recentCalculation.result.date) {
       recentCalculation = calculation;
-      const dashboardList = $(".dashboard-list", root);
-      if (dashboardList) dashboardList.innerHTML = renderRecentCalculation();
     }
     if (activeView !== "tool" || activeTool !== result.toolId || linkedResultDate !== result.date) return;
     linkedResultDate = null;
@@ -305,27 +368,42 @@
       if (output) output.innerHTML = resultMarkup(result);
     }
   }
+  function renderQuickTools(available) {
+    const opens = readToolOpens(toolUsageKey(user.id));
+    const quickTools = available.filter(({ id }) => opens[id] > 0)
+      .sort((first, second) => opens[second.id] - opens[first.id]).slice(0, 5);
+    if (!quickTools.length) return '<p class="quick-tools-empty muted">Tools will appear here after you open them.</p>';
+    const tones = { draftroom: "tone-red", concrete: "tone-blue", steel: "tone-slate", brick: "tone-orange", paint: "tone-purple" };
+    return `<div class="quick-tools-grid">${quickTools.map(tool => quickToolCard(tool, tones[tool.id] || "")).join("")}</div>`;
+  }
+  function updateQuickTools() {
+    if (activeView !== "home" || !user) return;
+    const quickTools = $("#quickTools", root);
+    if (quickTools) quickTools.innerHTML = renderQuickTools(availableCalculators());
+  }
   function renderHome() {
-    const count = localUsageCount();
-    const featuredTools = [
-      [tools.find(tool => tool.id === "draftroom"), "tone-red"],
-      [tools.find(tool => tool.id === "concrete"), "tone-blue"],
-      [tools.find(tool => tool.id === "steel"), "tone-slate"],
-      [tools.find(tool => tool.id === "brick"), "tone-orange"],
-      [tools.find(tool => tool.id === "paint"), "tone-purple"]
-    ];
+    const available = availableCalculators();
+    const panels = available.length ? `
+      <section class="dashboard-panel quick-tools-panel">
+        <div class="dashboard-panel-head"><div><h2>Quick Tools</h2><p>Your most-used tools</p></div><a class="text-button" href="#allTools">View all tools <span aria-hidden="true">→</span></a></div>
+        <div id="quickTools">${renderQuickTools(available)}</div>
+      </section>
+      <section class="dashboard-panel all-tools-panel" id="allTools" aria-labelledby="allToolsHeading" tabindex="-1">
+        <div class="dashboard-panel-head"><h2 id="allToolsHeading">All Tools</h2></div>
+        ${toolCards(available)}
+      </section>` : calculatorAccessNotice("Your account has no enabled calculators.");
     return `${pageHeading("BUILDWISE / WORKSPACE", "Site Tools Dashboard", "Smart tools to make on-site calculations and estimates faster.", '<button class="button button-outline button-small" data-action="open-calculators">⚙ Manage tools</button>')}
-      <section class="dashboard-panel quick-tools-panel"><div class="dashboard-panel-head"><div><h2>Quick Tools</h2><p>Start a common quantity take-off or calculation</p></div><button class="text-button" data-action="open-calculators">View all tools <span>→</span></button></div><div class="quick-tools-grid">${featuredTools.map(([tool, tone]) => quickToolCard(tool, tone)).join("")}</div></section>
-      <div class="dashboard-main-grid">
-        <section class="dashboard-panel"><div class="dashboard-panel-head"><div><h2>Latest Calculation</h2><p>Most recent result in this session</p></div><span class="dashboard-live-tag"><i></i> Live</span></div><div class="dashboard-list">${renderRecentCalculation()}</div></section>
-        <section class="dashboard-panel"><div class="dashboard-panel-head"><div><h2>Drawings &amp; AI</h2><p>Review drawings and extract details</p></div><span class="dashboard-panel-icon">✦</span></div><div class="dashboard-shortcut-list"><a class="dashboard-shortcut" data-view="analyzer" ${toolLinkAttributes("analyzer", "AI Drawing Analyzer")}><span class="dashboard-shortcut-icon shortcut-red">▧</span><span><strong>AI Drawing Analyzer</strong><small>Extract visible drawing details for review</small></span><b>↗</b></a><a class="dashboard-shortcut" data-view="draftroom" ${toolLinkAttributes("draftroom", "Draftroom")}><span class="dashboard-shortcut-icon shortcut-blue">⌕</span><span><strong>Draftroom</strong><small>Mark up and measure PDF drawings</small></span><b>↗</b></a></div></section>
-      </div>
-      <div class="dashboard-bottom-grid"><section class="dashboard-panel workflow-panel"><div class="dashboard-panel-head"><div><h2>Project Workflows</h2><p>Continue with a take-off, schedule or estimate</p></div><button class="text-button" data-action="open-calculators">View all <span>→</span></button></div><div class="workflow-grid"><a class="workflow-card workflow-blue" data-view="bbs" ${toolLinkAttributes("bbs", "Bar Bending Schedule")}><span>⌗</span><strong>Bar Bending Schedule</strong><small>Prepare a rebar take-off</small></a><a class="workflow-card workflow-green" ${toolLinkAttributes("boq", "Bill of Quantities")}><span>▤</span><strong>Bill of Quantities</strong><small>Build a priced BOQ</small></a><a class="workflow-card workflow-orange" ${toolLinkAttributes("cost", "Cost Estimator")}><span>₹</span><strong>Cost Estimator</strong><small>Estimate from quoted rates</small></a></div></section>
-        <section class="dashboard-panel workspace-panel"><div class="dashboard-panel-head"><div><h2>Workspace Snapshot</h2><p>Your current Buildwise workspace</p></div></div><div class="workspace-stats"><div><span>PLAN</span><strong>${premium ? "PRO" : "FREE"}</strong><small>All tools available</small></div><div><span>CALCULATIONS TODAY</span><strong>${count}</strong><small>Recorded in this browser</small></div><div><span>PROJECT HISTORY</span><strong>${user ? "SYNCED" : "LOCAL"}</strong><small>${user ? "Account workspace" : "Sign in to sync history"}</small></div></div></section></div>
+      ${panels}
       <div class="dashboard-disclaimer">Planning estimates only. Verify dimensions, material specifications, local rules and supplier rates with a qualified professional before construction.</div>`;
   }
   function renderCatalog() {
-    return `${pageHeading("TOOLS / OVERVIEW", "Calculators", "Practical tools for quantities, costs and drawing take-offs.")}${toolCards()}`;
+    const available = availableCalculators();
+    return `${pageHeading("TOOLS / OVERVIEW", "Calculators", "Practical tools for quantities, costs and drawing take-offs.")}${available.length ? toolCards(available) : calculatorAccessNotice("Your account has no enabled calculators.")}`;
+  }
+  function calculatorAccessNotice(disabledMessage) {
+    if (calculatorAccess?.enabled) return `<div class="panel"><p>${disabledMessage}</p></div>`;
+    if (!calculatorAccess) return '<div class="panel" role="status">Loading calculator access…</div>';
+    return '<div class="panel"><p>Could not load calculator access.</p><button class="button button-outline button-small" type="button" data-action="retry-calculator-access">Try again</button></div>';
   }
   const fields = {
     steel: [["diameter", "Bar diameter", "mm", 12], ["length", "Length per bar", "m", 12], ["quantity", "Number of bars", "bars", 10]],
@@ -587,7 +665,7 @@
       return `${pageHeading("TOOLS / BBS", "Bar bending schedule", "Choose the measurement standard for this takeoff. You will be asked each time you open BBS.")}<section class="panel bbs-standard-picker"><h2>Select a standard</h2><p class="muted">The takeoff worksheet and its editing, project, export and report controls are available in either mode.</p><div class="bbs-standard-options"><button class="button button-primary" data-action="select-bbs-standard" data-standard="india">Indian standard <span>Metric · mm / kg</span></button><button class="button button-outline" data-action="select-bbs-standard" data-standard="us">US standard <span>Imperial · ft / lb · ACI hooks</span></button></div><p class="notice">Indian mode uses nominal metric bar diameters and theoretical weight d²/162 kg/m. Hook and bend lengths must be entered manually; no Indian code edition or hook-rule table is applied. Engineer verification is required.</p></section>`;
     }
     const standardName = bbsStandard === "india" ? "Indian metric" : "US imperial";
-    return `<div class="bbs-workspace-heading"><button type="button" class="button button-outline button-small" data-action="choose-bbs-standard"><span aria-hidden="true">←</span> Back to standards</button><h1>${standardName} takeoff</h1></div><iframe class="embedded-tool-frame bbs-takeoff-frame" title="${standardName} rebar takeoff worksheet" src="rebar-takeoff/Rebar_Estimation_Takeoff.html?embedded=1&amp;standard=${bbsStandard}&amp;theme=${document.documentElement.dataset.theme || "light"}&amp;v=4"></iframe>`;
+    return `<div class="bbs-workspace-heading"><button type="button" class="button button-outline button-small" data-action="choose-bbs-standard"><span aria-hidden="true">←</span> Back to standards</button><h1>${standardName} takeoff</h1></div><iframe class="embedded-tool-frame bbs-takeoff-frame" title="${standardName} rebar takeoff worksheet" src="rebar-takeoff/Rebar_Estimation_Takeoff.html?embedded=1&amp;standard=${bbsStandard}&amp;theme=${document.documentElement.dataset.theme || "light"}&amp;v=5"></iframe>`;
   }
   function renderLegacyBbs() {
     const rows = bbsDraft?.bbs_items?.length
@@ -610,10 +688,9 @@
     $("#bbsTotal").textContent = `${fmt(sum, 2)} kg`;
     return sum;
   }
-  function renderDraftroom(authRequired) {
-    if (authRequired) root.replaceChildren();
-    else if (!root.querySelector(".draftroom-frame")) {
-      root.innerHTML = '<iframe class="embedded-tool-frame draftroom-frame" title="Draftroom PDF review workspace" src="./draftroom/index.html"></iframe>';
+  function renderDraftroom() {
+    if (!root.querySelector(".draftroom-frame")) {
+      root.innerHTML = '<iframe class="embedded-tool-frame draftroom-frame" title="Draftroom PDF review workspace" src="./draftroom/index.html?v=2"></iframe>';
     }
   }
   function renderAnalyzer() {
@@ -633,6 +710,13 @@
   }
   function render() {
     if (!root) return;
+    updateCalculatorNavigation();
+    const calculatorId = visibleCalculatorId();
+    if (calculatorId && (document.body.classList.contains("auth-required") || !hasCalculatorAccess(calculatorId))) {
+      shell.classList.remove("embedded-workspace-open");
+      root.innerHTML = calculatorAccessNotice("This calculator is disabled for your account.");
+      return;
+    }
     const showBbsWorkspace = activeView === "bbs" && Boolean(bbsStandard) && !bbsDraft;
     shell.classList.toggle("embedded-workspace-open", showBbsWorkspace || activeView === "draftroom");
     if (activeView === "home") root.innerHTML = renderHome();
@@ -640,12 +724,14 @@
     else if (activeView === "tool") root.innerHTML = renderCalculator(activeTool);
     else if (activeView === "analyzer") root.innerHTML = renderAnalyzer();
     else if (activeView === "bbs") root.innerHTML = renderBbs();
-    else if (activeView === "draftroom") renderDraftroom(document.body.classList.contains("auth-required"));
+    else if (activeView === "draftroom") renderDraftroom();
     else if (activeView === "history") { root.innerHTML = renderHistory(); loadHistory(); }
     else if (activeView === "upgrade") root.innerHTML = renderUpgrade();
     if (activeView === "tool" && activeTool === "boq") updateBoqTotals();
+    if (calculatorId) recordToolOpen(calculatorId);
   }
   function modal(content, title = "Your account") {
+    adminViewRequest++;
     const dialog = $("#modal");
     const feedback = $("#modalToast");
     clearTimeout(toast.timer);
@@ -964,15 +1050,30 @@
     modal(`<div class="notice">Your password has been reset. You are signed in.</div><button class="button button-primary" type="button" data-action="close-modal">Done</button>`, "Password updated");
     toast("Password updated.");
   }
-  async function openAdminPanel() {
+  function showAdminView(content, activeAction) {
+    const focusInViewButtons = document.activeElement?.closest(".admin-view-buttons");
+    const showingActivity = activeAction === "recent-activity";
+    modal(`<div class="toolbar admin-view-buttons" role="group" aria-label="Admin dashboard views">
+      <button class="button ${showingActivity ? "button-outline" : "button-primary"}" type="button" data-action="login-credentials" aria-pressed="${!showingActivity}">Login Credentials</button>
+      <button class="button ${showingActivity ? "button-primary" : "button-outline"}" type="button" data-action="recent-activity" aria-pressed="${showingActivity}">Recent Activity</button>
+    </div>${content}`, "Admin dashboard");
+    const dialog = $("#modal");
+    dialog.classList.add("admin-dialog");
+    if (focusInViewButtons) $(`.admin-view-buttons [data-action="${activeAction}"]`, dialog).focus();
+  }
+  async function openRecentActivity() {
     if (!user || !supabase) return;
-    const { data: admin, error: adminError } = await supabase.from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle();
+    const userId = user.id;
+    const request = ++adminViewRequest;
+    const { data: admin, error: adminError } = await queryAdminMembership(userId);
+    if (request !== adminViewRequest || user?.id !== userId) return;
     if (adminError) return toast(`Could not verify admin access: ${adminError.message}`);
     if (!admin) return toast("Admin access is not enabled for this account.");
     const [profilesResult, eventsResult] = await Promise.all([
       supabase.from("profiles").select("user_id,email,username").eq("registration_complete", true).order("created_at", { ascending: false }),
       supabase.from("activity_events").select("id,user_id,event_type,context,created_at").order("created_at", { ascending: false }).limit(500)
     ]);
+    if (request !== adminViewRequest || user?.id !== userId) return;
     if (profilesResult.error || eventsResult.error) {
       const error = profilesResult.error || eventsResult.error;
       return toast(`Could not load admin activity: ${error.message}`);
@@ -984,42 +1085,115 @@
       const profile = names.get(entry.user_id);
       return `<tr><td>${esc(profile?.username || profile?.email || entry.user_id)}</td><td>${esc(entry.event_type)}</td><td>${esc(JSON.stringify(entry.context || {}))}</td><td>${new Date(entry.created_at).toLocaleString("en-IN")}</td></tr>`;
     }).join("") || '<tr><td colspan="4">No activity recorded yet.</td></tr>'}</tbody></table></div>`;
-    modal(`<div class="toolbar"><button class="button button-primary" type="button" data-action="login-credentials">Login Credentials</button></div>${eventsTable}`, "Admin dashboard");
-    $("#modal").classList.add("admin-dialog");
+    showAdminView(eventsTable, "recent-activity");
   }
-  async function openLoginCredentials(offset) {
+  function calculatorAccessSummary(account, enabledTools = defaultCalculatorIds) {
+    const total = tools.length;
+    const count = enabledTools === null ? null : tools.filter(({ id }) => enabledTools.includes(id)).length;
+    return {
+      text: `${count ?? "—"}/${total}`,
+      label: `Calculators for ${account}, ${count === null ? "enabled count unavailable" : `${count} of ${total} enabled`}`
+    };
+  }
+  function updateCalculatorAccessButton(button, enabledTools) {
+    const { text, label } = calculatorAccessSummary(button.dataset.account, enabledTools);
+    $("[data-access-count]", button).textContent = text;
+    button.setAttribute("aria-label", label);
+  }
+  async function openLoginCredentials(offset = 0) {
     if (!user || !supabase) return;
     const userId = user.id;
+    const request = ++adminViewRequest;
     const { data, error } = await supabase.rpc("get_buildwise_login_credentials", { p_offset: offset });
-    if (user?.id !== userId) return;
+    if (request !== adminViewRequest || user?.id !== userId) return;
     if (error) return toast(`Could not load login credentials: ${error.message}`);
 
     const pageSize = 50;
     const profiles = (data || []).slice(0, pageSize);
+    const profileIds = profiles.map(profile => profile.user_id).filter(Boolean);
+    const access = profileIds.length
+      ? await supabase.from("calculator_access").select("user_id,enabled_tools").in("user_id", profileIds)
+      : { data: [] };
+    if (request !== adminViewRequest || user?.id !== userId) return;
+    const enabledByUser = new Map((access.data || []).map(row => [row.user_id, row.enabled_tools]));
     const rows = profiles.map(profile => {
       const age = profile.birth_date ? ageFromBirthDate(profile.birth_date) : "—";
       const dob = profile.birth_date ? new Date(`${profile.birth_date}T00:00:00`).toLocaleDateString("en-IN") : "—";
       const joined = profile.created_at ? new Date(profile.created_at).toLocaleString("en-IN") : "—";
       const lastSignIn = profile.last_sign_in_at ? new Date(profile.last_sign_in_at).toLocaleString("en-IN") : "—";
       const mobile = profile.mobile_number || (profile.mobile_last4 ? `•••• ${profile.mobile_last4}` : "Full number needed");
-      return `<tr><td>${esc(profile.display_name || "—")}</td><td>${esc(profile.username || "—")}</td><td>${esc(profile.email || "—")}</td><td>${esc(dob)}</td><td>${esc(age)}</td><td>${esc(mobile)}</td><td>${esc(lastSignIn)}</td><td>${esc(joined)}</td></tr>`;
+      const account = profile.display_name || profile.username || profile.email || "User";
+      const { text, label } = calculatorAccessSummary(account, access.error ? null : enabledByUser.get(profile.user_id));
+      const accessButton = profile.user_id ? `<button class="button button-outline button-small" type="button" data-action="edit-calculator-access" data-user-id="${esc(profile.user_id)}" data-account="${esc(account)}" aria-label="${esc(label)}">Calculators <span data-access-count>${text}</span></button>` : "";
+      return `<tr><td>${esc(profile.display_name || "—")}</td><td>${accessButton}</td><td>${esc(profile.username || "—")}</td><td>${esc(profile.email || "—")}</td><td>${esc(dob)}</td><td>${esc(age)}</td><td>${esc(mobile)}</td><td>${esc(lastSignIn)}</td><td>${esc(joined)}</td></tr>`;
     }).join("");
     const previous = offset > 0 ? `<button class="button button-outline" type="button" data-action="login-credentials" data-offset="${offset - pageSize}">Previous</button>` : "";
     const next = data?.length > pageSize ? `<button class="button button-outline" type="button" data-action="login-credentials" data-offset="${offset + pageSize}">Next</button>` : "";
-    modal(`<div class="toolbar"><button class="button button-outline" type="button" data-action="admin-dashboard">Admin dashboard</button></div>
-      <h3>${profiles.length ? `Registered users ${offset + 1}–${offset + profiles.length}` : "Registered users"}</h3>
-      <div class="table-wrap"><table class="admin-table"><thead><tr><th>Name</th><th>Username</th><th>Email</th><th>DOB</th><th>Age</th><th>Mobile</th><th>Last sign-in</th><th>Joined</th></tr></thead><tbody>${rows || '<tr><td colspan="8">No registered users to display.</td></tr>'}</tbody></table></div>
+    showAdminView(`<div id="loginCredentialsList"><h3>${profiles.length ? `Registered users ${offset + 1}–${offset + profiles.length}` : "Registered users"}</h3>
+      <div class="table-wrap"><table class="admin-table"><thead><tr><th>Name</th><th>Access</th><th>Username</th><th>Email</th><th>DOB</th><th>Age</th><th>Mobile</th><th>Last sign-in</th><th>Joined</th></tr></thead><tbody>${rows || '<tr><td colspan="9">No registered users to display.</td></tr>'}</tbody></table></div>
       ${profiles.some(profile => !profile.mobile_number) ? '<p class="modal-help">Users can save their full number under Account → Update mobile number.</p>' : ""}
-      ${previous || next ? `<div class="toolbar">${previous}${next}</div>` : ""}`, "Login Credentials");
-    $("#modal").classList.add("admin-dialog");
+      ${previous || next ? `<div class="toolbar">${previous}${next}</div>` : ""}</div><div id="calculatorAccessEditor" hidden></div>`, "login-credentials");
   }
-  async function accountModal() {
+  async function editCalculatorAccess(button) {
     if (!user || !supabase) return;
-    const accountUser = user;
-    const { data: admin, error } = await supabase.from("admin_users").select("user_id").eq("user_id", accountUser.id).maybeSingle();
-    if (user?.id !== accountUser.id) return;
-    if (error) return toast(`Could not load account permissions: ${error.message}`);
-    modal(`<p class="muted" style="font-size:12px">Signed in as <strong>${esc(user.email)}</strong></p><p class="muted" style="font-size:11px">Plan: <strong>${premium ? "Premium" : "Free"}</strong></p><div class="toolbar">${admin ? '<button class="button button-primary" data-action="admin-dashboard">Admin dashboard</button>' : ""}<button class="button button-outline" type="button" data-action="edit-mobile-number">Update mobile number</button><button class="button button-outline" data-action="signout">Sign out</button><button class="button button-outline" style="color:#a33636" data-action="delete-account">Delete account &amp; data</button></div><p class="modal-help">Deleting your account permanently removes its Buildwise project, calculation, schedule and entitlement records. Payment-provider/audit retention may be subject to applicable obligations.</p>`, "Account");
+    const adminId = user.id;
+    const request = ++adminViewRequest;
+    const { userId, account } = button.dataset;
+    button.disabled = true;
+    const { data, error } = await queryCalculatorAccess(userId);
+    button.disabled = false;
+    if (request !== adminViewRequest || user?.id !== adminId || !button.isConnected || !$("#modal").open) return;
+    if (error) return toast(`Could not load calculator access: ${error.message}`);
+
+    const enabled = data?.enabled_tools ?? defaultCalculatorIds;
+    updateCalculatorAccessButton(button, enabled);
+    const editor = $("#calculatorAccessEditor");
+    editor.innerHTML = `<h3 id="calculatorAccessHeading" tabindex="-1">Calculator access for ${esc(account)}</h3>
+      <form id="calculatorAccessForm" data-user-id="${esc(userId)}" aria-labelledby="calculatorAccessHeading">
+        <div class="calculator-access-options">${tools.map(({ id, title }) => `<label><input type="checkbox" name="enabledTool" value="${id}" ${enabled.includes(id) ? "checked" : ""}> ${esc(title)}</label>`).join("")}</div>
+        <p class="modal-help" role="status" data-access-status hidden></p>
+        <div class="form-actions"><button class="button button-outline" type="button" data-action="cancel-calculator-access">Cancel</button><button class="button button-primary" type="submit">Save access</button></div>
+      </form>`;
+    $("#loginCredentialsList").hidden = true;
+    editor.hidden = false;
+    $("#calculatorAccessHeading").focus();
+  }
+  function closeCalculatorAccessEditor(userId, savedTools) {
+    const editor = $("#calculatorAccessEditor");
+    const list = $("#loginCredentialsList");
+    editor.hidden = true;
+    editor.replaceChildren();
+    list.hidden = false;
+    const button = Array.from(list.querySelectorAll('[data-action="edit-calculator-access"]')).find(control => control.dataset.userId === userId);
+    if (button && savedTools) updateCalculatorAccessButton(button, savedTools);
+    button?.focus();
+  }
+  async function saveCalculatorAccess(form) {
+    if (!user || !supabase || form.dataset.saving) return;
+    const adminId = user.id;
+    const userId = form.dataset.userId;
+    const enabledTools = new FormData(form).getAll("enabledTool");
+    const status = $("[data-access-status]", form);
+    const controls = [...form.elements];
+    form.dataset.saving = "true";
+    controls.forEach(control => { control.disabled = true; });
+    status.hidden = false;
+    status.textContent = "Saving calculator access…";
+    const { error } = await supabase.from("calculator_access").upsert({ user_id: userId, enabled_tools: enabledTools });
+    if (!error && userId === user?.id) void refreshCalculatorAccess();
+    if (user?.id !== adminId || !form.isConnected || !$("#modal").open) return;
+    if (error) {
+      delete form.dataset.saving;
+      controls.forEach(control => { control.disabled = false; });
+      status.textContent = `Could not save calculator access: ${error.message}`;
+      return;
+    }
+    closeCalculatorAccessEditor(userId, enabledTools);
+    toast("Calculator access saved.");
+  }
+  function accountModal() {
+    if (!user || !supabase) return;
+    modal(`<p class="muted" style="font-size:12px">Signed in as <strong>${esc(user.email)}</strong></p><p class="muted" style="font-size:11px">Plan: <strong>${premium ? "Premium" : "Free"}</strong></p><div class="toolbar"><button class="button button-outline" type="button" data-action="edit-mobile-number">Update mobile number</button><button class="button button-outline" data-action="signout">Sign out</button><button class="button button-outline" style="color:#a33636" data-action="delete-account">Delete account &amp; data</button></div><p class="modal-help">Deleting your account permanently removes its Buildwise project, calculation, schedule and entitlement records. Payment-provider/audit retention may be subject to applicable obligations.</p>`, "Account");
   }
   function showMobileNumberForm() {
     if (updateAuthGate()) return;
@@ -1068,6 +1242,7 @@
     const { data, error } = await supabase.from("calculations").select("*").eq("id",id).maybeSingle();
     if (error || !data) return toast(`Could not open calculation: ${error?.message || "Record not found."}`);
     if (!tools.some(t => t.id === data.calculator_type)) return toast("This saved calculator version is not supported.");
+    if (!hasCalculatorAccess(data.calculator_type)) return toast("This calculator is disabled for your account.");
     lastResult = {
       ...data.result, toolId:data.calculator_type, inputs:data.inputs, assumptions:data.assumptions,
       formula:data.result?.formula || "Historical formula was not saved.", date:data.created_at
@@ -1075,8 +1250,10 @@
     setView("tool",data.calculator_type);
   }
   async function loadBbs(id) {
+    if (!hasCalculatorAccess("bbs")) return toast("Bar bending schedule is disabled for your account.");
     const { data, error } = await supabase.from("bbs_schedules").select("id,title,ruleset_key,bbs_items(*)").eq("id",id).maybeSingle();
     if (error || !data) return toast(`Could not open schedule: ${error?.message || "Record not found."}`);
+    if (!hasCalculatorAccess("bbs")) return;
     setView("bbs");
     bbsDraft=data;
     render();
@@ -1286,6 +1463,7 @@
     output.append(button);
   }
   async function analyzeDrawing(form) {
+    if (!hasCalculatorAccess("analyzer")) return toast("AI Drawing Analyzer is disabled for your account.");
     const output = $("#analyzerOutput"), button = form.querySelector('button[type="submit"]');
     const file = $("#drawingAnalysisFile").files?.[0];
     if (!file) return toast("Choose a PDF drawing first.");
@@ -1336,12 +1514,16 @@
     if (action === "open-calculators") setView("calculators");
     else if (action === "go-home") setView("home");
     else if (action === "upgrade") setView("upgrade");
-    else if (action === "account") await accountModal();
+    else if (action === "account") accountModal();
     else if (action === "register") showRegistrationForm();
     else if (action === "edit-mobile-number") showMobileNumberForm();
     else if (action === "forgot-password") showRecoveryForm();
-    else if (action === "admin-dashboard") await openAdminPanel();
+    else if (action === "admin-dashboard") await openLoginCredentials();
+    else if (action === "recent-activity") await openRecentActivity();
     else if (action === "login-credentials") await openLoginCredentials(Math.max(0, Number.parseInt(actionControl.dataset.offset, 10) || 0));
+    else if (action === "edit-calculator-access") await editCalculatorAccess(actionControl);
+    else if (action === "cancel-calculator-access") closeCalculatorAccessEditor(actionControl.form.dataset.userId);
+    else if (action === "retry-calculator-access") await refreshCalculatorAccess();
     else if (action === "recovery-resend-sms") {
       try { await resendRecoverySmsOtp(); } catch (error) { toast(error.message || "Could not resend SMS OTP."); }
     }
@@ -1438,6 +1620,7 @@
     }
   });
   document.addEventListener("submit", async event => {
+    if (event.target.id === "calculatorAccessForm") { event.preventDefault(); await saveCalculatorAccess(event.target); }
     if (event.target.id === "calcForm") { event.preventDefault(); calculate(event.target); }
     if (event.target.id === "analyzerForm") { event.preventDefault(); await analyzeDrawing(event.target); }
     if (user && event.target.id !== "authForm") void logActivity("form_submitted", { form: event.target.id || "unknown" });
@@ -1535,6 +1718,10 @@
   });
   window.addEventListener("storage", event => {
     if (event.key === "bw_theme") applyTheme(event.newValue);
+    if (user && (event.key === toolUsageKey(user.id) || event.key === null)) updateQuickTools();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void refreshCalculatorAccess();
   });
   window.addEventListener("resize", () => {
     if (window.matchMedia("(max-width: 760px)").matches) shell.classList.remove("sidebar-hidden");
@@ -1560,6 +1747,7 @@
     if (updateAuthGate() && user) event.preventDefault();
   });
   $("#modal").addEventListener("close", () => {
+    adminViewRequest++;
     if (user) return;
     registrationDraft = null;
     recoveryDraft = null;
@@ -1575,5 +1763,5 @@
   if (toolViews.has(launchTool)) setView(launchTool);
   else if (tools.some(tool => tool.id === launchTool)) setView("tool", launchTool);
   else render();
-  window.Buildwise = { compute, setView, get premium() { return premium; } };
+  window.Buildwise = { compute, setView, hasCalculatorAccess, get premium() { return premium; } };
 })();

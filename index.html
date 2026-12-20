@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./assets/buildwise-192.png">
   <link rel="apple-touch-icon" href="./assets/buildwise-192.png">
-  <link rel="stylesheet" href="./styles.css?v=12">
+  <link rel="stylesheet" href="./styles.css?v=16">
   <link rel="stylesheet" href="./bbs.css?v=4">
   <link rel="stylesheet" href="./login.css">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -18,7 +18,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="./config.js"></script>
   <script defer src="./domain.js"></script>
-  <script defer src="./app.js?v=19"></script>
+  <script defer src="./app.js?v=28"></script>
 </head>
 <body class="auth-required">
   <a class="skip-link" id="skipLink" href="#loginMain">Skip to content</a>
@@ -89,9 +89,9 @@
       <nav class="main-nav" aria-label="Main navigation">
         <button class="nav-link active" data-view="home"><span>⌂</span> Dashboard</button>
         <button class="nav-link" data-view="calculators"><span>▦</span> Calculators</button>
-        <a class="nav-link" data-view="analyzer" href="?tool=analyzer" target="_blank" rel="noopener" aria-label="Open AI Drawing Analyzer in a new tab"><span aria-hidden="true">▧</span> AI Drawing Analyzer</a>
-        <a class="nav-link" data-view="bbs" href="?tool=bbs" target="_blank" rel="noopener" aria-label="Open Bar bending schedule in a new tab"><span aria-hidden="true">▤</span> Bar bending schedule</a>
-        <a class="nav-link" data-view="draftroom" href="?tool=draftroom" target="_blank" rel="noopener" aria-label="Open Draftroom in a new tab"><span aria-hidden="true">▧</span> Draftroom</a>
+        <a class="nav-link" data-view="analyzer" href="?tool=analyzer" target="_blank" rel="noopener" aria-label="Open AI Drawing Analyzer in a new tab" hidden><span aria-hidden="true">▧</span> AI Drawing Analyzer</a>
+        <a class="nav-link" data-view="bbs" href="?tool=bbs" target="_blank" rel="noopener" aria-label="Open Bar bending schedule in a new tab" hidden><span aria-hidden="true">▤</span> Bar bending schedule</a>
+        <a class="nav-link" data-view="draftroom" href="?tool=draftroom" target="_blank" rel="noopener" aria-label="Open Draftroom in a new tab" hidden><span aria-hidden="true">▧</span> Draftroom</a>
         <button class="nav-link" data-view="history"><span>◷</span> Project history</button>
       </nav>
       <div class="sidebar-bottom">
@@ -109,6 +109,10 @@
         <button class="icon-button mobile-menu" id="menuToggle" type="button" aria-label="Hide sidebar" aria-controls="sidebar" aria-expanded="true" title="Hide sidebar">☰</button>
         <div class="breadcrumbs"><span>Workspace</span><b>/</b><strong id="breadcrumbCurrent">Dashboard</strong></div>
         <div class="top-actions">
+          <button class="button button-outline button-small" id="adminDashboardButton" type="button" data-action="admin-dashboard" aria-label="Admin Dashboard" hidden>
+            <span class="admin-dashboard-label">Admin Dashboard</span>
+            <span class="admin-dashboard-compact-label" aria-hidden="true">Admin</span>
+          </button>
           <span class="tier-pill" id="tierStatus"><span class="status-dot"></span> Free plan</span>
           <button class="button button-primary button-small" data-action="upgrade">Plans <span>✦</span></button>
           <button class="avatar avatar-button" data-action="account" aria-label="Account">⌁</button>

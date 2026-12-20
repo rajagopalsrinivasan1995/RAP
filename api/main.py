@@ -99,6 +99,10 @@ async def consume_ai_quota(user_id: str) -> dict[str, Any]:
                     "p_daily_limit": daily_limit,
                 },
             )
+        if response.status_code == 403:
+            error = response.json()
+            if isinstance(error, dict) and error.get("code") == "42501":
+                raise HTTPException(status_code=403, detail="AI Drawing Analyzer is disabled for this account.")
         response.raise_for_status()
         result = response.json()
     except (httpx.HTTPError, ValueError) as exc:

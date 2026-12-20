@@ -1,6 +1,16 @@
 (() => {
   "use strict";
 
+  if (window.parent === window) {
+    window.location.replace("../index.html?tool=bbs");
+    return;
+  }
+  try {
+    if (!window.parent.Buildwise?.hasCalculatorAccess("bbs")) return;
+  } catch {
+    return;
+  }
+
   let callbacks = {};
   const username = "Local browser workspace";
 

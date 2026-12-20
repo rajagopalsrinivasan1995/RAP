@@ -4,7 +4,20 @@ function showStartupScreen(title) {
   document.querySelector('#startup-screen').hidden = false;
 }
 
-if (!globalThis.PDFLib) {
+function canOpenDraftroom() {
+  try {
+    return window.parent.Buildwise?.hasCalculatorAccess('draftroom');
+  } catch {
+    return false;
+  }
+}
+
+if (window.parent === window) {
+  showStartupScreen('Opening Buildwise');
+  window.location.replace('../index.html?tool=draftroom');
+} else if (!canOpenDraftroom()) {
+  showStartupScreen('Draftroom is unavailable');
+} else if (!globalThis.PDFLib) {
   showStartupScreen('Draftroom could not load its PDF tools');
 } else {
   import('./app.js').catch(error => {
