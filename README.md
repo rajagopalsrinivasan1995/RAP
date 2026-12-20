@@ -1,6 +1,6 @@
-# Buildwise — Civil Engineering Toolkit
+# RAP Engineering Tools
 
-Responsive civil engineering toolkit with a plain HTML/CSS/JavaScript frontend, a FastAPI backend for Gemini-powered AI features, and Supabase Auth/Postgres for accounts, projects and server-enforced usage limits. The frontend can be hosted on GitHub Pages or Vercel; the API can be deployed on Render or Vercel.
+RAP stands for **Rapid Analysis and Planning**. This responsive civil engineering toolkit uses a plain HTML/CSS/JavaScript frontend, a FastAPI backend for Gemini-powered AI features, and Supabase Auth/Postgres for accounts, projects and server-enforced usage limits. The frontend can be hosted on GitHub Pages or Vercel; the API can be deployed on Render or Vercel.
 
 > **Engineering notice:** Outputs are planning estimates, not structural design, code-compliance certification, surveyed measurements, supplier quotations or construction instructions. Check dimensions, assumptions, rates and applicable requirements with a qualified project professional.
 
@@ -17,15 +17,15 @@ Responsive civil engineering toolkit with a plain HTML/CSS/JavaScript frontend, 
 - FastAPI authenticates Supabase sessions, validates requests, enforces AI quotas before provider calls, and keeps Gemini credentials server-side.
 - Static build checks, calculator formula/boundary tests and API tests.
 
-## Run Buildwise in your browser
+## Run RAP in your browser
 
 With Node.js 20 or later, run `npm.cmd ci --omit=optional` to install the PDF libraries, then run `npm.cmd start` in Windows PowerShell (`npm start` in other shells) and open `http://localhost:5500`. The command serves the packaged frontend. Restart it after editing frontend files to refresh the package.
 
-In Chrome or Edge, choose **Install Buildwise** from the address bar or browser menu when available. The installed app opens in its own window. Keep the local server running when using the local installation. Sign-in and CDN libraries use the internet, and the AI tools also need the configured API.
+In Chrome or Edge, choose the install option from the address bar or browser menu when available. The installed app opens in its own window. Keep the local server running when using the local installation. Sign-in and CDN libraries use the internet, and the AI tools also need the configured API.
 
 ## Android and iPhone apps
 
-The `mobile/` project bundles the Buildwise frontend with Capacitor under the app ID `com.buildwise.civil`. Both platforms use the same Supabase accounts as the browser. BOQ drafts and rebar backups are stored on the device. Use the app's export buttons to move files between devices.
+The `mobile/` project bundles the RAP frontend with Capacitor under the app ID `com.buildwise.civil`. Both platforms use the same Supabase accounts as the browser. BOQ drafts and rebar backups are stored on the device. Use the app's export buttons to move files between devices.
 
 Build the Android test APK on Windows with Node.js 22 or later, JDK 21, and the Android SDK for API 36. Set `JAVA_HOME` and `ANDROID_HOME` before running these commands from the project root.
 
@@ -39,7 +39,7 @@ Set-Location mobile/android
 
 The APK is at `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Use `npm.cmd --prefix mobile run android` from the project root to open Android Studio. For iPhone, run `npm ci --omit=optional`, `npm --prefix mobile ci` and `npm --prefix mobile run ios` on a Mac with Xcode 26 or later, then select your signing team in Xcode and run on a simulator or iPhone.
 
-- Existing users sign in inside the app. For new accounts and password resets, users complete the email link in their browser and return to the app to sign in. Before syncing, set `BUILDWISE_MOBILE_AUTH_URL` if using a different hosted Buildwise URL. Allow that URL's `?flow=register` and `?flow=password-reset` redirects in Supabase.
+- Existing users sign in inside the app. For new accounts and password resets, users complete the email link in their browser and return to the app to sign in. Before syncing, set `BUILDWISE_MOBILE_AUTH_URL` if using a different hosted RAP URL. Allow that URL's `?flow=register` and `?flow=password-reset` redirects in Supabase.
 - The deployed Supabase Edge Functions use the `ALLOWED_ORIGINS` secret. Include `https://localhost` for Android and `capacitor://localhost` for iOS alongside the existing website origins. Deploy `delete-account` for account deletion if that function is missing.
 - To enable AI features, set `BUILDWISE_MOBILE_API_URL` to the deployed HTTPS API origin before syncing. Include the two mobile origins in the API's `FRONTEND_ORIGINS` alongside the existing website origins.
 
@@ -93,7 +93,7 @@ Run `npm.cmd start` in a second PowerShell terminal to serve the frontend. The f
 
    Replace the example email with the verified admin account email. Only a Supabase project administrator should run this query. In the top bar, open **Admin Dashboard**. The **Login Credentials** view opens first and shows completed registrations, full mobile numbers and the latest sign-in from Supabase Auth. The list uses the saved registration number first, then checks for a verified Auth phone consistent with the profile. If only the last four digits were saved, the list shows those digits until the user saves their full number. Select **Recent Activity** to see up to 200 recent events with action or screen names.
 
-   In **Login Credentials**, select **Calculators** for a user, tick the tools they need, and select **Save access**. Bar bending schedule, Draftroom (PDF Drawing), and AI Drawing Analyzer start disabled for users without saved selections. Apply the calculator access migrations before deploying the frontend.
+   In **Login Credentials**, select **Tool Access** for a user, tick the tools they need, and select **Save access**. Bar bending schedule, Draftroom (PDF Drawing), and AI Drawing Analyzer start disabled for users without saved selections. Apply the calculator access migrations before deploying the frontend.
 
 The configured Supabase and API domains must be allowed by the Content Security Policy in `index.html`; edit `connect-src` for the exact deployed API origin.
 

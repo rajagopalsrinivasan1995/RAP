@@ -18,7 +18,7 @@ ENGINEERING_DISCLAIMER = (
     "decisions. Do not use this output as structural design or approval."
 )
 bearer = HTTPBearer(auto_error=False)
-app = FastAPI(title="Buildwise Civil API", version="0.2.0")
+app = FastAPI(title="RAP Engineering Tools API", version="0.2.0")
 
 local_origins = ["http://localhost:5500", "http://127.0.0.1:5500"]
 configured_origins = [

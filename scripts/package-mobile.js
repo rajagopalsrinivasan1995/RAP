@@ -35,4 +35,4 @@ fs.writeFileSync(path.join(output, "mobile-config.js"), `Object.assign(window.BU
   apiBaseUrl: apiUrl?.origin || ""
 }, null, 2)});\n`);
 fs.copyFileSync(path.resolve(__dirname, "../mobile/bridge.js"), path.join(output, "mobile-bridge.js"));
-console.log("Prepared Buildwise mobile web assets in mobile/www/.");
+console.log("Prepared RAP mobile web assets in mobile/www/.");

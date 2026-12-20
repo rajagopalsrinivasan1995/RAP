@@ -6,19 +6,19 @@
   <meta name="theme-color" content="#123c70">
   <meta name="description" content="Civil engineering calculators, BBS, BOQ estimates, and PDF drawing analysis.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://*.supabase.co http://localhost:8000 http://127.0.0.1:8000; worker-src 'self' blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
-  <title>Buildwise — Civil Engineering Toolkit</title>
+  <title>RAP Engineering Tools</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" type="image/png" href="./assets/buildwise-192.png">
-  <link rel="apple-touch-icon" href="./assets/buildwise-192.png">
-  <link rel="stylesheet" href="./styles.css?v=16">
+  <link rel="icon" type="image/png" href="./assets/rap-192.png?v=2">
+  <link rel="apple-touch-icon" href="./assets/rap-maskable-512.png">
+  <link rel="stylesheet" href="./styles.css?v=25">
   <link rel="stylesheet" href="./bbs.css?v=4">
-  <link rel="stylesheet" href="./login.css">
+  <link rel="stylesheet" href="./login.css?v=3">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="./config.js"></script>
   <script defer src="./domain.js"></script>
-  <script defer src="./app.js?v=28"></script>
+  <script defer src="./app.js?v=37"></script>
 </head>
 <body class="auth-required">
   <a class="skip-link" id="skipLink" href="#loginMain">Skip to content</a>
@@ -26,7 +26,7 @@
     <section class="login-panel" id="loginMain" tabindex="-1" aria-labelledby="loginTitle">
       <div class="login-content">
         <header class="login-header">
-          <div class="login-brand"><span class="brand-mark" aria-hidden="true">B</span><span>buildwise</span></div>
+          <div class="login-brand"><img class="brand-mark" src="./assets/rap-192.png?v=2" width="40" height="40" alt=""><span>RAP <small>ENGINEERING TOOLS</small></span></div>
           <h1 id="loginTitle">Corporate Login</h1>
           <p>Sign in to your engineering workspace.</p>
         </header>
@@ -61,12 +61,12 @@
         </form>
         <noscript><p class="login-feedback">Enable JavaScript to sign in.</p></noscript>
       </div>
-      <footer class="login-footer">© <span id="loginYear"></span> Buildwise</footer>
+      <footer class="login-footer">© <span id="loginYear"></span> RAP Engineering Tools</footer>
     </section>
     <section class="login-welcome" aria-labelledby="welcomeTitle">
       <div class="login-welcome-content">
-        <p class="login-kicker">CIVIL ENGINEERING TOOLKIT</p>
-        <h2 id="welcomeTitle">Welcome to Buildwise.</h2>
+        <p class="login-kicker">Rapid Analysis and Planning</p>
+        <h2 id="welcomeTitle">Welcome to RAP Engineering Tools.</h2>
         <p class="login-intro">Keep your calculations, schedules, and drawing reviews in one workspace.</p>
         <ul class="login-features">
           <li>Estimate material quantities and costs</li>
@@ -81,9 +81,9 @@
   </main>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#" aria-label="Buildwise home">
-        <span class="brand-mark" aria-hidden="true">B</span>
-        <span><strong>buildwise</strong><small>ENGINEERING TOOLS</small></span>
+      <a class="brand" href="#" aria-label="RAP Engineering Tools home" title="Rapid Analysis and Planning">
+        <img class="brand-mark" src="./assets/rap-192.png?v=2" width="38" height="38" alt="">
+        <span><strong>RAP</strong> <small>ENGINEERING TOOLS</small></span>
       </a>
       <div class="workspace-label">WORKSPACE</div>
       <nav class="main-nav" aria-label="Main navigation">
@@ -113,18 +113,18 @@
             <span class="admin-dashboard-label">Admin Dashboard</span>
             <span class="admin-dashboard-compact-label" aria-hidden="true">Admin</span>
           </button>
-          <span class="tier-pill" id="tierStatus"><span class="status-dot"></span> Free plan</span>
           <button class="button button-primary button-small" data-action="upgrade">Plans <span>✦</span></button>
           <button class="avatar avatar-button" data-action="account" aria-label="Account">⌁</button>
-          <button class="home-button" type="button" data-action="go-home" aria-label="Home" title="Home"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3 2 11h2v10h6v-6h4v6h6V11h2L12 3z"/></svg></button>
+          <button class="topbar-icon-button" type="button" data-action="go-home" aria-label="Home" title="Home"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3 2 11h2v10h6v-6h4v6h6V11h2L12 3z"/></svg></button>
           <button class="theme-toggle" id="themeToggle" type="button" aria-label="Enable dark mode" title="Enable dark mode"><span id="themeGlyph" aria-hidden="true">☾</span></button>
+          <button class="topbar-icon-button" type="button" data-action="signout" aria-label="Sign out" title="Sign out"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M9 12h11m-4-4 4 4-4 4"/></svg></button>
         </div>
       </header>
       <main id="main" tabindex="-1">
         <div id="viewRoot"></div>
       </main>
       <footer class="app-footer">
-        <span>Buildwise <span id="year"></span></span>
+        <span>RAP Engineering Tools <span id="year"></span></span>
         <span>Estimates for planning — verify all quantities and rates for your project.</span>
         <a href="./README.md">Setup &amp; safety</a>
       </footer>
@@ -132,7 +132,7 @@
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <dialog id="modal" aria-labelledby="modalTitle">
-    <div class="modal-head"><div><span class="eyebrow">BUILDWISE ACCOUNT</span><h2 id="modalTitle">Your account</h2></div><button class="icon-button" data-action="close-modal" aria-label="Close dialog">×</button></div>
+    <div class="modal-head"><div><span class="eyebrow">RAP ACCOUNT</span><h2 id="modalTitle">Your account</h2></div><button class="icon-button" data-action="close-modal" aria-label="Close dialog">×</button></div>
     <div id="modalToast" class="modal-toast" role="status" aria-live="polite" hidden></div>
     <div id="modalBody"></div>
   </dialog>

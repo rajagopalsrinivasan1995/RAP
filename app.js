@@ -1,4 +1,4 @@
-/* Buildwise — browser UI and deterministic estimate calculations. */
+/* RAP — browser UI and deterministic estimate calculations. */
 (() => {
   "use strict";
   const $ = (s, root = document) => root.querySelector(s);
@@ -33,6 +33,7 @@
   const siteTitle = document.title;
   let supabase = null, user = null, premium = false, registrationDraft = null, recoveryDraft = null;
   let accountProfile = null;
+  let accountUsernameRevision = 0;
   let adminUserId = null;
   let adminViewRequest = 0;
   let calculatorAccess = null;
@@ -173,13 +174,14 @@
     if (!user || !supabase) { premium = false; return; }
     void refreshCalculatorAccess();
     const userId = user.id;
+    const usernameRevision = accountUsernameRevision;
     const [{ data }, profile, admin] = await Promise.all([
       supabase.from("entitlements").select("id,status,expires_at,plan_key").eq("user_id", userId).eq("status", "active").neq("plan_key","free").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("profiles").select("username").eq("user_id", userId).maybeSingle(),
       queryAdminMembership(userId)
     ]);
     if (user?.id !== userId) return;
-    if (!profile.error) accountProfile = { userId, username: profile.data?.username };
+    if (!profile.error && usernameRevision === accountUsernameRevision) accountProfile = { userId, username: profile.data?.username };
     adminUserId = !admin.error && admin.data ? userId : null;
     premium = !!(data && (!data.expires_at || new Date(data.expires_at) > new Date()));
     updateAccount();
@@ -250,10 +252,12 @@
       link.hidden = !hasCalculatorAccess(link.dataset.view);
     });
   }
-  function updateAccount() {
+  function currentUsername() {
     const profileUsername = accountProfile?.userId === user?.id ? accountProfile?.username : null;
-    $("#accountLabel").textContent = user ? (profileUsername || user.user_metadata?.username || "Signed in") : (cfg.supabaseUrl ? "Sign in to sync" : "Connect Supabase");
-    $("#tierStatus").innerHTML = `<span class="status-dot" style="${premium ? "background:#dca93b" : ""}"></span> ${premium ? "Premium plan" : "Free plan"}`;
+    return profileUsername || user?.user_metadata?.username || "";
+  }
+  function updateAccount() {
+    $("#accountLabel").textContent = user ? (currentUsername() || "Signed in") : (cfg.supabaseUrl ? "Sign in to sync" : "Connect Supabase");
     $("#adminDashboardButton").hidden = !adminUserId || adminUserId !== user?.id;
   }
   function updateSidebarToggle() {
@@ -315,7 +319,7 @@
     document.querySelectorAll(".nav-link").forEach(n => n.classList.toggle("active", n.dataset.view === view || (view === "tool" && n.dataset.view === "calculators")));
     const title = view === "tool" ? tools.find(t => t.id === activeTool)?.title : ({ home: "Dashboard", calculators: "Calculators", analyzer: "AI Drawing Analyzer", bbs: "Bar bending schedule", draftroom: "Draftroom", history: "Project history", upgrade: "Plans" }[view] || "Dashboard");
     $("#breadcrumbCurrent").textContent = title;
-    document.title = view === "home" ? siteTitle : `${title} | Buildwise`;
+    document.title = view === "home" ? siteTitle : `${title} | ${siteTitle}`;
     sidebar.classList.remove("open");
     updateSidebarToggle();
     render(); window.scrollTo({ top: 0, behavior: "smooth" });
@@ -392,7 +396,7 @@
         <div class="dashboard-panel-head"><h2 id="allToolsHeading">All Tools</h2></div>
         ${toolCards(available)}
       </section>` : calculatorAccessNotice("Your account has no enabled calculators.");
-    return `${pageHeading("BUILDWISE / WORKSPACE", "Site Tools Dashboard", "Smart tools to make on-site calculations and estimates faster.", '<button class="button button-outline button-small" data-action="open-calculators">⚙ Manage tools</button>')}
+    return `${pageHeading("RAP / WORKSPACE", "Site Tools Dashboard", "Smart tools to make on-site calculations and estimates faster.", '<button class="button button-outline button-small" data-action="open-calculators">⚙ Manage tools</button>')}
       ${panels}
       <div class="dashboard-disclaimer">Planning estimates only. Verify dimensions, material specifications, local rules and supplier rates with a qualified professional before construction.</div>`;
   }
@@ -690,11 +694,11 @@
   }
   function renderDraftroom() {
     if (!root.querySelector(".draftroom-frame")) {
-      root.innerHTML = '<iframe class="embedded-tool-frame draftroom-frame" title="Draftroom PDF review workspace" src="./draftroom/index.html?v=2"></iframe>';
+      root.innerHTML = '<iframe class="embedded-tool-frame draftroom-frame" title="Draftroom PDF review workspace" src="./draftroom/index.html?v=3"></iframe>';
     }
   }
   function renderAnalyzer() {
-    return `${pageHeading("AI TOOLS / DRAWING", "AI Drawing Analyzer", "Sign in and upload a PDF to extract visible drawing information for a quantity take-off.")}<div class="panel"><form id="analyzerForm"><div class="field"><label for="drawingAnalysisFile">PDF drawing</label><input id="drawingAnalysisFile" name="file" type="file" accept="application/pdf,.pdf" required><div class="help">PDFs up to 15 MB. The file is sent to the configured Buildwise API and Gemini for analysis. Drawing analysis has a daily account allowance. Do not upload sensitive drawings unless authorized.</div></div><div class="form-actions"><button class="button button-primary" type="submit">Analyze drawing <span>→</span></button></div></form><div id="analyzerOutput" class="ai-output" role="status" aria-live="polite">Upload a PDF to see legible dimensions and possible quantity inputs.</div><div class="notice"><strong>Engineer verification required.</strong> Check every value against the original drawing. The AI does not determine structural safety, approve designs or certify code compliance.</div></div>`;
+    return `${pageHeading("AI TOOLS / DRAWING", "AI Drawing Analyzer", "Sign in and upload a PDF to extract visible drawing information for a quantity take-off.")}<div class="panel"><form id="analyzerForm"><div class="field"><label for="drawingAnalysisFile">PDF drawing</label><input id="drawingAnalysisFile" name="file" type="file" accept="application/pdf,.pdf" required><div class="help">PDFs up to 15 MB. The file is sent to the configured RAP API and Gemini for analysis. Drawing analysis has a daily account allowance. Do not upload sensitive drawings unless authorized.</div></div><div class="form-actions"><button class="button button-primary" type="submit">Analyze drawing <span>→</span></button></div></form><div id="analyzerOutput" class="ai-output" role="status" aria-live="polite">Upload a PDF to see legible dimensions and possible quantity inputs.</div><div class="notice"><strong>Engineer verification required.</strong> Check every value against the original drawing. The AI does not determine structural safety, approve designs or certify code compliance.</div></div>`;
   }
   function renderHistory() {
     return `${pageHeading("WORKSPACE", "Project history", "Your saved calculations, organized by project.", '<button class="button button-primary button-small" data-action="new-project">＋ New project</button>')}<div class="panel" id="historyRoot"><div class="result-empty">Loading your projects…</div></div>`;
@@ -793,11 +797,11 @@
     </form><p class="modal-help">Click the confirmation link sent by email, then set and confirm your password. Workspace admins can view the mobile number you provide.</p>`, "Create your account");
   }
   function showRegistrationLinkSent(email) {
-    const nextStep = mobile ? "Finish setting your password in the browser, then return to Buildwise and sign in." : "After the link confirms your email, this page will ask you to set and confirm a password.";
+    const nextStep = mobile ? "Finish setting your password in the browser, then return to RAP and sign in." : "After the link confirms your email, this page will ask you to set and confirm a password.";
     modal(`<div class="notice">A confirmation email was sent to <strong>${esc(email)}</strong>. Open the link in that email on this device to continue registration.</div><p class="modal-help">${nextStep}</p>`, "Check your email");
   }
   function showPendingRegistrationLinkSent(email) {
-    const nextStep = mobile ? '<p class="modal-help">Complete registration in the browser, then return to Buildwise and sign in.</p>' : "";
+    const nextStep = mobile ? '<p class="modal-help">Complete registration in the browser, then return to RAP and sign in.</p>' : "";
     modal(`<div class="notice">If registration is still pending for <strong>${esc(email)}</strong>, a fresh confirmation link was sent. Use the details from the original registration. If the account is already complete, return to sign in.</div>${nextStep}`, "Check your email");
   }
   function showRegistrationPasswordForm() {
@@ -960,7 +964,7 @@
     </form><p class="modal-help">After opening the email link, verify your registered mobile with an SMS OTP before setting a new password.</p>`, "Reset your password");
   }
   function showRecoveryLinkSent(email) {
-    const nextStep = mobile ? "Open the link in your browser and finish the SMS verification and password reset. Then return to Buildwise and sign in." : "Open the link in this app. It will ask you to verify your mobile by SMS before allowing a password change.";
+    const nextStep = mobile ? "Open the link in your browser and finish the SMS verification and password reset. Then return to RAP and sign in." : "Open the link in this app. It will ask you to verify your mobile by SMS before allowing a password change.";
     modal(`<div class="notice">If an account matches <strong>${esc(email)}</strong>, a password-reset link has been sent.</div><p class="modal-help">${nextStep}</p>`, "Check your email");
   }
   function showRecoveryPhoneForm() {
@@ -1092,13 +1096,21 @@
     const count = enabledTools === null ? null : tools.filter(({ id }) => enabledTools.includes(id)).length;
     return {
       text: `${count ?? "—"}/${total}`,
-      label: `Calculators for ${account}, ${count === null ? "enabled count unavailable" : `${count} of ${total} enabled`}`
+      label: `Tool Access for ${account}, ${count === null ? "enabled count unavailable" : `${count} of ${total} enabled`}`,
+      level: count === null ? "unknown" : count === total ? "full" : "limited"
     };
   }
   function updateCalculatorAccessButton(button, enabledTools) {
-    const { text, label } = calculatorAccessSummary(button.dataset.account, enabledTools);
+    const { text, label, level } = calculatorAccessSummary(button.dataset.account, enabledTools);
     $("[data-access-count]", button).textContent = text;
     button.setAttribute("aria-label", label);
+    button.dataset.accessLevel = level;
+  }
+  function loginCredentialDate(timestamp) {
+    if (!timestamp) return "—";
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return "—";
+    return `<time datetime="${date.toISOString()}" title="${esc(date.toLocaleTimeString("en-IN"))}">${esc(date.toLocaleDateString("en-IN"))}</time>`;
   }
   async function openLoginCredentials(offset = 0) {
     if (!user || !supabase) return;
@@ -1119,13 +1131,13 @@
     const rows = profiles.map(profile => {
       const age = profile.birth_date ? ageFromBirthDate(profile.birth_date) : "—";
       const dob = profile.birth_date ? new Date(`${profile.birth_date}T00:00:00`).toLocaleDateString("en-IN") : "—";
-      const joined = profile.created_at ? new Date(profile.created_at).toLocaleString("en-IN") : "—";
-      const lastSignIn = profile.last_sign_in_at ? new Date(profile.last_sign_in_at).toLocaleString("en-IN") : "—";
+      const joined = loginCredentialDate(profile.created_at);
+      const lastSignIn = loginCredentialDate(profile.last_sign_in_at);
       const mobile = profile.mobile_number || (profile.mobile_last4 ? `•••• ${profile.mobile_last4}` : "Full number needed");
       const account = profile.display_name || profile.username || profile.email || "User";
-      const { text, label } = calculatorAccessSummary(account, access.error ? null : enabledByUser.get(profile.user_id));
-      const accessButton = profile.user_id ? `<button class="button button-outline button-small" type="button" data-action="edit-calculator-access" data-user-id="${esc(profile.user_id)}" data-account="${esc(account)}" aria-label="${esc(label)}">Calculators <span data-access-count>${text}</span></button>` : "";
-      return `<tr><td>${esc(profile.display_name || "—")}</td><td>${accessButton}</td><td>${esc(profile.username || "—")}</td><td>${esc(profile.email || "—")}</td><td>${esc(dob)}</td><td>${esc(age)}</td><td>${esc(mobile)}</td><td>${esc(lastSignIn)}</td><td>${esc(joined)}</td></tr>`;
+      const { text, label, level } = calculatorAccessSummary(account, access.error ? null : enabledByUser.get(profile.user_id));
+      const accessButton = profile.user_id ? `<button class="admin-access-button" type="button" data-action="edit-calculator-access" data-user-id="${esc(profile.user_id)}" data-account="${esc(account)}" data-access-level="${level}" aria-label="${esc(label)}">Tool Access <span aria-hidden="true">·</span><span data-access-count>${text}</span></button>` : "";
+      return `<tr><td>${esc(profile.display_name || "—")}</td><td>${accessButton}</td><td>${esc(profile.username || "—")}</td><td>${esc(profile.email || "—")}</td><td>${esc(dob)}</td><td>${esc(age)}</td><td>${esc(mobile)}</td><td>${lastSignIn}</td><td>${joined}</td></tr>`;
     }).join("");
     const previous = offset > 0 ? `<button class="button button-outline" type="button" data-action="login-credentials" data-offset="${offset - pageSize}">Previous</button>` : "";
     const next = data?.length > pageSize ? `<button class="button button-outline" type="button" data-action="login-credentials" data-offset="${offset + pageSize}">Next</button>` : "";
@@ -1193,7 +1205,122 @@
   }
   function accountModal() {
     if (!user || !supabase) return;
-    modal(`<p class="muted" style="font-size:12px">Signed in as <strong>${esc(user.email)}</strong></p><p class="muted" style="font-size:11px">Plan: <strong>${premium ? "Premium" : "Free"}</strong></p><div class="toolbar"><button class="button button-outline" type="button" data-action="edit-mobile-number">Update mobile number</button><button class="button button-outline" data-action="signout">Sign out</button><button class="button button-outline" style="color:#a33636" data-action="delete-account">Delete account &amp; data</button></div><p class="modal-help">Deleting your account permanently removes its Buildwise project, calculation, schedule and entitlement records. Payment-provider/audit retention may be subject to applicable obligations.</p>`, "Account");
+    modal(`<div class="account-overview">
+        <div class="account-identity"><strong>${esc(currentUsername() || "Your account")}</strong><p class="muted">${esc(user.email)}</p></div>
+        <span class="tier-pill">${premium ? "Premium plan" : "Free plan"}</span>
+      </div>
+      <section class="account-section" aria-labelledby="accountProfileHeading">
+        <h3 id="accountProfileHeading">Profile</h3>
+        <button class="account-row" type="button" data-action="edit-username">Edit username <span aria-hidden="true">›</span></button>
+        <button class="account-row" type="button" data-action="edit-mobile-number">Update mobile number <span aria-hidden="true">›</span></button>
+      </section>
+      <section class="account-section" aria-labelledby="accountSecurityHeading">
+        <h3 id="accountSecurityHeading">Security</h3>
+        <button class="account-row" type="button" data-action="change-password">Change password <span aria-hidden="true">›</span></button>
+      </section>
+      <div class="account-footer">
+        <button class="account-row" type="button" data-action="signout">Sign out</button>
+        <button class="account-row account-row-danger" type="button" data-action="delete-account">Delete account &amp; data</button>
+      </div>`, "Account");
+  }
+  function showDeleteAccountConfirmation() {
+    if (updateAuthGate()) return;
+    modal(`<form class="modal-form" id="deleteAccountForm" data-user-id="${esc(user.id)}" method="post">
+      <p class="account-delete-details">Deleting your account permanently removes its RAP project, calculation, schedule and entitlement records. Payment-provider and audit records may be retained where required.</p>
+      <div class="field"><label for="deleteAccountConfirmation">Type DELETE to confirm</label><input id="deleteAccountConfirmation" required pattern="DELETE" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+      <div class="account-delete-actions">
+        <button class="button button-outline" id="cancelAccountDeletion" type="button" data-action="account">Cancel</button>
+        <button class="button account-delete-button" type="submit">Delete account &amp; data</button>
+      </div>
+    </form>`, "Delete account & data");
+    $("#cancelAccountDeletion").focus();
+  }
+  async function deleteAccount(form) {
+    const userId = user.id;
+    const confirmation = $("#deleteAccountConfirmation", form).value;
+    if (confirmation !== "DELETE") throw new Error("Type DELETE to confirm account deletion.");
+    const { error } = await supabase.functions.invoke("delete-account", { body: { confirmation } });
+    if (error) throw new Error(`Account deletion failed: ${error.message}`);
+    if (user?.id !== userId) return;
+    await supabase.auth.signOut({ scope: "local" });
+    if (user && user.id !== userId) return;
+    user = null;
+    premium = false;
+    updateAccount();
+    updateAuthGate();
+    setView("home");
+    toast("Account and RAP data deleted.");
+  }
+  function showUsernameForm() {
+    if (updateAuthGate()) return;
+    modal(`<form class="modal-form" id="accountUsernameForm" data-user-id="${esc(user.id)}" method="post">
+      <div class="field"><label for="accountUsername">Username</label><input id="accountUsername" value="${esc(currentUsername())}" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" required autocapitalize="none" spellcheck="false"><div class="help">3–30 letters, numbers or underscores. Must be unique.</div></div>
+      <button class="button button-primary" type="submit">Save username</button>
+      <button class="button button-outline" type="button" data-action="account">Back to account</button>
+    </form>`, "Edit username");
+  }
+  function showChangePasswordForm() {
+    if (updateAuthGate()) return;
+    modal(`<form class="modal-form" id="accountPasswordForm" data-user-id="${esc(user.id)}" method="post">
+      <div class="field"><label for="accountCurrentPassword">Current password</label><input id="accountCurrentPassword" type="password" required autocomplete="current-password"></div>
+      <div class="field"><label for="accountNewPassword">New password</label><input id="accountNewPassword" type="password" required minlength="8" autocomplete="new-password"><div class="help">Use at least 8 characters.</div></div>
+      <div class="field"><label for="accountConfirmPassword">Confirm new password</label><input id="accountConfirmPassword" type="password" required minlength="8" autocomplete="new-password"></div>
+      <button class="button button-primary" type="submit">Save password</button>
+      <button class="button button-outline" type="button" data-action="account">Back to account</button>
+    </form>`, "Change password");
+  }
+  function isCurrentAccountForm(form) {
+    return form.isConnected && user?.id === form.dataset.userId;
+  }
+  async function submitAccountEdit(form, save) {
+    if (!supabase || !isCurrentAccountForm(form)) return;
+    const submit = $('button[type="submit"]', form);
+    if (submit.disabled) return;
+    submit.disabled = true;
+    try {
+      await save(form);
+    } catch (error) {
+      if (isCurrentAccountForm(form)) toast(error.message || "Could not save your account changes.");
+    } finally {
+      submit.disabled = false;
+    }
+  }
+  async function saveAccountUsername(form) {
+    const userId = user.id;
+    const username = $("#accountUsername", form).value.trim();
+    if (!/^[A-Za-z0-9_]{3,30}$/.test(username)) throw new Error("Username must be 3–30 letters, numbers or underscores.");
+    const { data, error } = await supabase.from("profiles").update({ username }).eq("user_id", userId).select("username").single();
+    if (error?.code === "23505") throw new Error("That username already exists. Choose another username.");
+    if (error) throw error;
+    if (user?.id !== userId) return;
+    accountUsernameRevision++;
+    accountProfile = { userId, username: data.username };
+    updateAccount();
+    if (isCurrentAccountForm(form)) {
+      accountModal();
+      toast("Username updated.");
+    }
+  }
+  async function changeAccountPassword(form) {
+    const account = user;
+    const currentPassword = $("#accountCurrentPassword", form).value;
+    const password = $("#accountNewPassword", form).value;
+    if (!currentPassword) throw new Error("Enter your current password.");
+    if (password.length < 8) throw new Error("Use at least 8 characters for your new password.");
+    if (password !== $("#accountConfirmPassword", form).value) throw new Error("New passwords do not match.");
+    if (password === currentPassword) throw new Error("Choose a password different from your current password.");
+
+    const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: account.email, password: currentPassword });
+    if (signInError?.code === "invalid_credentials") throw new Error("Current password is incorrect.");
+    if (signInError) throw signInError;
+    if (data.user?.id !== account.id || !isCurrentAccountForm(form)) return;
+    const { error } = await supabase.auth.updateUser({ password, current_password: currentPassword });
+    if (error) throw error;
+    if (isCurrentAccountForm(form)) {
+      form.reset();
+      accountModal();
+      toast("Password changed.");
+    }
   }
   function showMobileNumberForm() {
     if (updateAuthGate()) return;
@@ -1294,7 +1421,7 @@
     if (!lastResult || activeView !== "tool" || lastResult.toolId !== activeTool) return [];
     if (lastResult.toolId === "boq") {
       return [
-        ["Buildwise — Bill of Quantities"],
+        ["RAP — Bill of Quantities"],
         ["Project", lastResult.inputs.projectName],
         ["Job number", lastResult.inputs.jobNumber],
         ["Materials", lastResult.details.Materials],
@@ -1328,7 +1455,7 @@
     const pdf = new window.jspdf.jsPDF(); let y = 18;
     if (activeView === "bbs" && $("#bbsTable")) {
       try { calculateBbs(); } catch(e) { return toast(e.message); }
-      pdf.setFontSize(18); pdf.text("Buildwise — Bar Bending Schedule", 15, y); y += 12;
+      pdf.setFontSize(18); pdf.text("RAP — Bar Bending Schedule", 15, y); y += 12;
       pdf.setFontSize(10); pdf.text(`Schedule: ${$("#bbsTitle").value}`,15,y); y+=9;
       for (const row of $("#bbsTable").tBodies[0].rows) {
         const line = `${$(".bbs-mark",row).value} | ${$(".bbs-member",row).value} | Ø${$(".bbs-dia",row).value} mm | Qty ${$(".bbs-qty",row).value} | Cut ${$(".bbs-cut",row).textContent} | Total ${$(".bbs-total",row).textContent} kg`;
@@ -1336,12 +1463,12 @@
         pdf.text(split,15,y); y += split.length*6;
       }
       y += 5; pdf.text(pdf.splitTextToSize("Basic editable cutting-length allowance only; no shape-specific bend rules or code compliance. Verify with project engineer.",180),15,y);
-      return savePdf(pdf, "buildwise-bbs-schedule.pdf");
+      return savePdf(pdf, "rap-bbs-schedule.pdf");
     }
     if (activeView !== "tool" || !lastResult || lastResult.toolId !== activeTool) return toast("Calculate a result first.");
     if (activeTool === "boq") {
       pdf.setFontSize(18);
-      pdf.text("Buildwise - Bill of Quantities", 15, y); y += 11;
+      pdf.text("RAP - Bill of Quantities", 15, y); y += 11;
       pdf.setFontSize(10);
       pdf.text(`Project: ${lastResult.inputs.projectName}`, 15, y); y += 6;
       pdf.text(`Job: ${lastResult.inputs.jobNumber}`, 15, y); y += 8;
@@ -1363,9 +1490,9 @@
         }
         y += 1;
       }
-      return savePdf(pdf, "buildwise-boq.pdf");
+      return savePdf(pdf, "rap-boq.pdf");
     }
-    pdf.setFontSize(18); pdf.text("Buildwise — Engineering Estimate", 15, y); y += 12;
+    pdf.setFontSize(18); pdf.text("RAP — Engineering Estimate", 15, y); y += 12;
     const inputs = lastResult.inputs?.rows
       ? lastResult.inputs.rows.map((r,i) => `Input ${i+1}: ${r.name} — ${r.qty} ${r.unit}${r.rate === undefined ? "" : ` × ₹${r.rate}`}`)
       : Object.entries(lastResult.inputs || {}).map(([k,v]) => `Input: ${k} = ${v}`);
@@ -1383,14 +1510,14 @@
         pdf.text(line,15,y); y+=6;
       }
     }
-    return savePdf(pdf, `buildwise-${lastResult.toolId}-estimate.pdf`);
+    return savePdf(pdf, `rap-${lastResult.toolId}-estimate.pdf`);
   }
   async function exportAiPdf() {
     if (!lastAiReport) return toast("Generate an AI response before exporting its report.");
     if (!window.jspdf?.jsPDF) return toast("PDF export library may not have loaded.");
     const pdf = new window.jspdf.jsPDF();
     pdf.setFontSize(18);
-    pdf.text("Buildwise — AI Report", 15, 18);
+    pdf.text("RAP — AI Report", 15, 18);
     pdf.setFontSize(10);
     let y = 30;
     const lines = [
@@ -1407,7 +1534,7 @@
         pdf.text(line, 15, y); y += 6;
       }
     }
-    return savePdf(pdf, "buildwise-ai-report.pdf");
+    return savePdf(pdf, "rap-ai-report.pdf");
   }
   async function exportExcel() {
     if (!window.XLSX) return toast("Excel export library has not loaded.");
@@ -1417,7 +1544,7 @@
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
     const sheetName = activeView === "bbs" ? "BBS Schedule" : activeTool === "boq" ? "BOQ" : "Estimate";
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
-    const filename = `buildwise-${activeView === "bbs" ? "bbs" : (lastResult?.toolId || "estimate")}.xlsx`;
+    const filename = `rap-${activeView === "bbs" ? "bbs" : (lastResult?.toolId || "estimate")}.xlsx`;
     if (!mobile) return XLSX.writeFile(wb, filename);
     try {
       const data = XLSX.write(wb, { bookType: "xlsx", type: "array" });
@@ -1515,6 +1642,8 @@
     else if (action === "go-home") setView("home");
     else if (action === "upgrade") setView("upgrade");
     else if (action === "account") accountModal();
+    else if (action === "edit-username") showUsernameForm();
+    else if (action === "change-password") showChangePasswordForm();
     else if (action === "register") showRegistrationForm();
     else if (action === "edit-mobile-number") showMobileNumberForm();
     else if (action === "forgot-password") showRecoveryForm();
@@ -1611,13 +1740,7 @@
     else if (action === "calculate-bbs") { try { calculateBbs(); toast("BBS totals updated. Check shape and bend allowances with your engineer."); } catch(e) { toast(e.message); } }
     else if (action === "save-bbs") saveBbs();
     else if (action === "signout") { await logActivity("sign_out"); await supabase.auth.signOut(); toast("Signed out."); }
-    else if (action === "delete-account") {
-      if (!confirm("Permanently delete this account and its Buildwise data?")) return;
-      if (prompt('Type DELETE to confirm account deletion:') !== "DELETE") return toast("Deletion cancelled.");
-      const { error } = await supabase.functions.invoke("delete-account", { body: { confirmation:"DELETE" } });
-      if (error) return toast(`Account deletion failed: ${error.message}`);
-      await supabase.auth.signOut({ scope:"local" }); user=null; premium=false; updateAccount(); updateAuthGate(); setView("home"); toast("Account and Buildwise data deleted.");
-    }
+    else if (action === "delete-account") showDeleteAccountConfirmation();
   });
   document.addEventListener("submit", async event => {
     if (event.target.id === "calculatorAccessForm") { event.preventDefault(); await saveCalculatorAccess(event.target); }
@@ -1631,6 +1754,18 @@
     if (event.target.id === "registrationPasswordForm") {
       event.preventDefault();
       try { await completeRegistration($("#registerPassword").value, $("#registerConfirmPassword").value); } catch (error) { toast(error.message || "Could not complete registration."); }
+    }
+    if (event.target.id === "accountUsernameForm") {
+      event.preventDefault();
+      await submitAccountEdit(event.target, saveAccountUsername);
+    }
+    if (event.target.id === "accountPasswordForm") {
+      event.preventDefault();
+      await submitAccountEdit(event.target, changeAccountPassword);
+    }
+    if (event.target.id === "deleteAccountForm") {
+      event.preventDefault();
+      await submitAccountEdit(event.target, deleteAccount);
     }
     if (event.target.id === "mobileNumberForm") {
       event.preventDefault();

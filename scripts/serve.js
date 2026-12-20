@@ -58,9 +58,9 @@ const server = http.createServer(async (request, response) => {
 });
 
 server.on("error", error => {
-  console.error(`Could not start Buildwise on port ${port}. ${error.message}`);
+  console.error(`Could not start RAP on port ${port}. ${error.message}`);
   process.exitCode = 1;
 });
 server.listen(port, "127.0.0.1", () => {
-  console.log(`Buildwise is available at http://localhost:${port}`);
+  console.log(`RAP is available at http://localhost:${port}`);
 });

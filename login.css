@@ -138,8 +138,14 @@ main.login-page {
 .login-brand .brand-mark {
   width: 40px;
   height: 40px;
-  background: linear-gradient(155deg, #277ac4, #143d71);
-  font-family: inherit;
+}
+
+.login-brand small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
 }
 
 .login-header h1 {

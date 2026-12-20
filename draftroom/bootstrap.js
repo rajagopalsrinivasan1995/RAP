@@ -13,7 +13,7 @@ function canOpenDraftroom() {
 }
 
 if (window.parent === window) {
-  showStartupScreen('Opening Buildwise');
+  showStartupScreen('Opening RAP');
   window.location.replace('../index.html?tool=draftroom');
 } else if (!canOpenDraftroom()) {
   showStartupScreen('Draftroom is unavailable');
