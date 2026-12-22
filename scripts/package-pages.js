@@ -21,7 +21,7 @@ function packageSite(target = "_site") {
   fs.rmSync(output, { recursive: true, force: true });
   fs.mkdirSync(path.join(output, "assets"), { recursive: true });
   for (const file of [
-    "index.html", "styles.css", "login.css", "bbs.css", "app.js", "domain.js", "config.js",
+    "index.html", "styles.css", "login.css", "bbs.css", "app.js", "domain.js", "config.js", "install-app.js",
     "manifest.webmanifest", "assets/rap-192.png", "assets/rap-512.png", "assets/rap-maskable-512.png",
     "assets/login-engineer.jpg", "README.md", ".nojekyll"
   ]) {

@@ -13,6 +13,12 @@
 .stat-label,.stat-note,.tool-card p,.field .help,.result-empty,.muted,.app-footer,.price-card p,.formula-note,.notice,.page-heading p,.tier-pill,.breadcrumbs span{color:#5d6e84}
 .ai-output{white-space:pre-wrap;overflow-wrap:anywhere;min-height:84px;max-height:560px;overflow:auto;margin-top:16px;padding:15px;border:1px solid #e3eaf2;border-radius:8px;background:#f8fafd;color:#354c67;font-size:12px;line-height:1.7}
 .premium-mini{color:#80520a}
+.install-banner{margin:0 0 16px;padding:12px 14px;color:var(--ink);font-size:13px}
+.install-banner-row,.install-banner-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.install-banner-row{justify-content:space-between}
+.install-banner p{margin:0}
+.install-banner p:not(:empty){margin-top:8px}
+.embedded-workspace-open .install-banner{display:none}
 :focus-visible{outline:3px solid #e7a62f!important;outline-offset:2px}
 .mobile-menu{display:grid;position:relative;z-index:6}
 .app-shell.sidebar-hidden .sidebar{display:none}
